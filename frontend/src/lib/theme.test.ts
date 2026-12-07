@@ -1,3 +1,5 @@
+/// <reference types="node" />
+import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vitest'
 import { resolveTheme, themeOf } from './theme'
 
@@ -24,5 +26,21 @@ describe('resolveTheme', () => {
   test('an explicit choice wins over the OS', () => {
     expect(resolveTheme('dark', false)).toBe('dark')
     expect(resolveTheme('light', true)).toBe('light')
+  })
+})
+
+const indexHtml = readFileSync(new URL('../../index.html', import.meta.url), 'utf8')
+const indexCss = readFileSync(new URL('../index.css', import.meta.url), 'utf8')
+
+describe('index.html boot script', () => {
+  test('reads the key the app writes', () => {
+    expect(indexHtml).toContain("localStorage.getItem('lemmary-theme')")
+  })
+
+  test('paints the dark paper token as the browser chrome', () => {
+    const darkBlock = indexCss.slice(indexCss.indexOf(":root[data-theme='dark']"))
+    const paper = /--color-paper:\s*(#[0-9a-f]{6})/i.exec(darkBlock)?.[1]
+    expect(paper).toBeDefined()
+    expect(indexHtml).toContain(`setAttribute('content', '${paper}')`)
   })
 })

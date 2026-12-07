@@ -55,8 +55,9 @@ export function setTheme(next: Theme) {
   listeners.forEach((listener) => listener())
 }
 
-/** Once at startup. The first paint already has the theme; this keeps System following the OS. */
+/** Once at startup. The first paint already has the theme; this re-reads the chrome color from CSS and keeps System following the OS. */
 export function followSystemTheme() {
+  apply()
   window.matchMedia(darkQuery).addEventListener('change', apply)
 }
 

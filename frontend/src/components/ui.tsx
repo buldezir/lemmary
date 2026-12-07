@@ -98,7 +98,7 @@ export function TrashIcon() {
 export function AppLogo({ appName, accent }: { appName: string; accent: string }) {
   return (
     <span
-      className="flex h-7 w-7 items-center justify-center font-display text-sm font-semibold"
+      className="flex h-7 w-7 items-center justify-center font-display text-sm font-semibold dark:ring-1 dark:ring-line-strong"
       style={{ backgroundColor: accent, color: accentContrastText(accent) }}
     >
       {appName.trim().charAt(0).toUpperCase() || 'P'}

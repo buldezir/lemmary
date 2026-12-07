@@ -7,10 +7,7 @@ function ratio(status: LimitStatus): number {
 }
 
 function barToneClassName(status: LimitStatus): string {
-  const filled = ratio(status)
-  if (isExhausted(status)) return 'bg-madder'
-  if (filled >= 0.9) return 'bg-madder/60'
-  return 'bg-oxblood/60'
+  return isExhausted(status) || ratio(status) >= 0.9 ? 'bg-madder' : 'bg-oxblood'
 }
 
 /**
