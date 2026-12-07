@@ -19,6 +19,7 @@ import { getLimits } from '../lib/api/limits'
 import { LimitsUsage } from '../components/LimitsUsage'
 import { SectionLayout } from '../components/SectionLayout'
 import { Combobox } from '../components/Combobox'
+import { setTheme, THEME_LABELS, THEMES, useTheme, type Theme } from '../lib/theme'
 import {
   savePreferences,
   useCardLayout,
@@ -610,7 +611,9 @@ export function AccountPreferencesPage() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const languageId = useId()
+  const themeId = useId()
   const sortId = useId()
+  const theme = useTheme()
 
   /** True once saved; the caller then applies it. */
   async function save(patch: Preferences) {
@@ -652,6 +655,20 @@ export function AccountPreferencesPage() {
           className="max-w-xs"
         />
         <span className={fieldHintClassName}>{t('account.languageHint')}</span>
+      </div>
+      <div className={`${labelClassName} mb-6`}>
+        <label htmlFor={themeId} className={labelTextClassName}>
+          {t('theme.label')}
+        </label>
+        <Combobox
+          id={themeId}
+          value={theme}
+          options={THEMES.map((value) => ({ value, label: t(THEME_LABELS[value]) }))}
+          onChange={(next) => setTheme(next as Theme)}
+          bgClassName="bg-surface"
+          className="max-w-xs"
+        />
+        <span className={fieldHintClassName}>{t('account.themeHint')}</span>
       </div>
       <div className={`${labelClassName} mb-6`}>
         <label htmlFor={sortId} className={labelTextClassName}>

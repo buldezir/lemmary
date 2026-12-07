@@ -12,7 +12,7 @@
  * Contrast is deliberately pushed past the point where warmth usually goes
  * soft. The page ground is a full step darker than the card surfaces, so
  * sheets read as sheets rather than as a tint change; rules are pigment, not
- * paper edge (line clears 2:1 on surface, line-strong 3.2:1); and every ink
+ * paper edge (line clears 2:1 on surface, line-strong 3:1 even on paper); and every ink
  * step clears AA on all three grounds -- ink-faint included, which the
  * lighter set failed at 3.5:1.
  */
@@ -26,17 +26,56 @@
   --color-bright: #fffefa;
   --color-wash: #dcd0b3;
   --color-line: #c0b18d;
-  --color-line-strong: #9c8a63;
+  --color-line-strong: #8f7d57;
 
   --color-ink: #1b1810;
   --color-ink-muted: #484230;
   --color-ink-soft: #59513c;
-  --color-ink-faint: #6f664e;
+  --color-ink-faint: #6a614a;
 
   --color-oxblood: #6e2620;
   --color-oxblood-deep: #4e1a15;
   --color-forest: #38492a;
   --color-madder: #8b291d;
+  --color-scrim: #1b1810;
+}
+
+/*
+ * Night ledger: the same ledger read by moonlight. Grounds are deep blue-slate
+ * in three steps, paper < surface < bright, so sheets still sit above the
+ * page; ink turns to pale paper-cream; the accent becomes warm copper, which
+ * also carries `text-paper` when filled. Every ink step clears 5:1 on all four
+ * grounds, line-strong clears 3.4:1. The amber and sky shades the app uses
+ * raw are redefined here rather than tokenised, flipped so `text-amber-800`
+ * and `bg-amber-800 text-paper` both stay legible on the dark ground.
+ * index.html and lib/theme.ts set data-theme.
+ */
+:root[data-theme='dark'] {
+  --color-paper: #0f1622;
+  --color-surface: #172131;
+  --color-bright: #1d293b;
+  --color-wash: #26344a;
+  --color-line: #44556f;
+  --color-line-strong: #6a7c97;
+
+  --color-ink: #f1e9d6;
+  --color-ink-muted: #d6cdb9;
+  --color-ink-soft: #c3bba8;
+  --color-ink-faint: #aaa493;
+
+  --color-oxblood: #ec9a74;
+  --color-oxblood-deep: #f4b799;
+  --color-forest: #86c9a9;
+  --color-madder: #f2918a;
+  --color-scrim: #03060b;
+
+  --color-amber-50: #2b2417;
+  --color-amber-200: #6b5530;
+  --color-amber-600: #e7b866;
+  --color-amber-800: #e7b866;
+  --color-amber-900: #f0cf8f;
+  --color-amber-950: #fbe6bd;
+  --color-sky-900: #8fc1e3;
 }
 
 html {

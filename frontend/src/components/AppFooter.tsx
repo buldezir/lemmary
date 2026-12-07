@@ -1,6 +1,7 @@
 import { useAppMeta } from '../hooks/useAppMeta'
 import { docsUrl, lang, languageNames, setLanguage, t, type Language } from '../i18n'
 import { Combobox } from './Combobox'
+import { ThemeSwitcher } from './ThemeSwitcher'
 
 const githubRepoUrl = 'https://github.com/buldezir/lemmary'
 
@@ -102,6 +103,10 @@ export function AppFooter({ showLanguage = true, onFeedback }: { showLanguage?: 
             />
           </>
         )}
+        <span className="mx-2 text-line-strong" aria-hidden="true">
+          ·
+        </span>
+        <ThemeSwitcher />
       </div>
     </footer>
   )

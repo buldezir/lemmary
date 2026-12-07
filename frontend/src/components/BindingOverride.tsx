@@ -165,7 +165,7 @@ function BindingPicker({
             onProviderChange={(provider_id) => update({ provider_id, model: '' })}
             onModelChange={(model) => update({ ...(latest.current ?? EMPTY_BINDING), model })}
           />
-          {providersState.error && <p className="text-xs text-amber-700">{providersState.error}</p>}
+          {providersState.error && <p className="text-xs text-amber-800">{providersState.error}</p>}
           {!providersState.loading && providers.length === 0 && !providersState.error && (
             <p className="text-xs text-amber-800">
               {t('bindingOverride.noProvider')}

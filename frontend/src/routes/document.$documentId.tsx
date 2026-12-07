@@ -1482,7 +1482,7 @@ function OcrFrame({ expanded, onClose, children }: { expanded: boolean; onClose:
         event.preventDefault()
         onClose()
       }}
-      className="m-auto flex h-[calc(100dvh-2rem)] max-h-none w-[calc(100vw-2rem)] max-w-none flex-col gap-1.5 border border-line bg-surface p-4 text-sm font-medium text-ink-muted backdrop:bg-ink/40"
+      className="m-auto flex h-[calc(100dvh-2rem)] max-h-none w-[calc(100vw-2rem)] max-w-none flex-col gap-1.5 border border-line bg-surface p-4 text-sm font-medium text-ink-muted backdrop:bg-scrim/40"
     >
       {children}
     </dialog>

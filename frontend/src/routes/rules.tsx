@@ -423,7 +423,7 @@ function RuleDialog({
       ref={ref}
       onClose={onClose}
       aria-labelledby="rule-dialog-title"
-      className="m-auto w-[calc(100%-1rem)] max-w-4xl border border-line bg-surface p-4 text-ink backdrop:bg-ink/40 sm:p-5"
+      className="m-auto w-[calc(100%-1rem)] max-w-4xl border border-line bg-surface p-4 text-ink backdrop:bg-scrim/40 sm:p-5"
     >
       <form onSubmit={onSubmit} className="flex flex-col gap-5">
         <h2 id="rule-dialog-title" className="font-display text-lg font-semibold text-ink">

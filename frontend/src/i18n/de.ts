@@ -2,6 +2,12 @@ import type { Catalog } from '.'
 
 export const de: Catalog = {
   'common.language': 'Sprache',
+  'theme.label': 'Design',
+  'theme.system': 'System',
+  'theme.light': 'Hell',
+  'theme.dark': 'Dunkel',
+  'account.themeHint':
+    'Wird nur in diesem Browser gespeichert. Anders als die Sprache folgt es Ihrem Konto nicht auf andere Geräte. System folgt der hellen oder dunklen Einstellung Ihres Geräts.',
   'footer.documentation': 'Dokumentation',
   'footer.github': 'GitHub-Repository',
   'common.save': 'Speichern',
