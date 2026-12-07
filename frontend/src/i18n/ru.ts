@@ -2,6 +2,12 @@ import type { Catalog } from '.'
 
 export const ru: Catalog = {
   'common.language': 'Язык',
+  'theme.label': 'Тема',
+  'theme.system': 'Системная',
+  'theme.light': 'Светлая',
+  'theme.dark': 'Тёмная',
+  'account.themeHint':
+    'Сохраняется только в этом браузере. В отличие от языка, не переносится с учётной записью на другие устройства. Системная тема следует светлому или тёмному режиму устройства.',
   'footer.documentation': 'Документация',
   'footer.github': 'Репозиторий на GitHub',
   'common.save': 'Сохранить',

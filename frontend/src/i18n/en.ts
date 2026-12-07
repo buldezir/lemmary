@@ -2,6 +2,12 @@ import type { Plural } from '.'
 
 export const en = {
   'common.language': 'Language',
+  'theme.label': 'Theme',
+  'theme.system': 'System',
+  'theme.light': 'Light',
+  'theme.dark': 'Dark',
+  'account.themeHint':
+    'Saved in this browser only. Unlike the language, it does not follow your account to other devices. System follows the light or dark setting of your device.',
   'footer.documentation': 'Documentation',
   'footer.github': 'GitHub repository',
   'common.save': 'Save',

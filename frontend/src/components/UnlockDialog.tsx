@@ -47,7 +47,7 @@ export function UnlockDialog({
       ref={ref}
       onClose={onClose}
       aria-labelledby={titleId}
-      className="m-auto w-full max-w-md border border-line bg-surface p-5 text-ink backdrop:bg-ink/40"
+      className="m-auto w-full max-w-md border border-line bg-surface p-5 text-ink backdrop:bg-scrim/40"
     >
       <h2 id={titleId} className="font-display text-lg font-semibold text-ink">
         {t('unlock.title')}

@@ -118,7 +118,7 @@ function PageViewer({ page, pageCount, src, cut, busy, onPage, onToggleCut, onCl
       onKeyDown={onKeyDown}
       onClick={(event) => event.target === ref.current && ref.current.close()}
       aria-label={t('uploadSplit.page', { page })}
-      className="m-auto max-h-[96vh] max-w-[96vw] border border-line bg-surface p-0 text-ink backdrop:bg-ink/60"
+      className="m-auto max-h-[96vh] max-w-[96vw] border border-line bg-surface p-0 text-ink backdrop:bg-scrim/60"
     >
       <div className="flex flex-col gap-3 p-3">
         <div className="flex items-center justify-between gap-3">

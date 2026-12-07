@@ -135,7 +135,7 @@ export function DocumentCard({
   // and the rows that do not fit in the lower part of the page are cut off.
   const tagChips = (shared || tags.length > 0) && (
     <div
-      className={`flex flex-wrap gap-1.5 ${imageUrl ? 'absolute inset-x-2 bottom-2 max-h-[45%] overflow-hidden *:bg-surface *:shadow-sm *:shadow-ink/10' : ''}`}
+      className={`flex flex-wrap gap-1.5 ${imageUrl ? 'absolute inset-x-2 bottom-2 max-h-[45%] overflow-hidden *:bg-surface *:shadow-sm *:shadow-scrim/10' : ''}`}
     >
       {/* Wrapped, so the overlay's backing goes under the chip's own tint rather than over it. */}
       {shared && (
@@ -173,7 +173,7 @@ export function DocumentCard({
   return (
     <article
       data-document-id={document.id}
-      className={`relative flex flex-col border bg-surface p-4 transition-colors hover:bg-bright hover:shadow-sm hover:shadow-ink/10 ${
+      className={`relative flex flex-col border bg-surface p-4 transition-colors hover:bg-bright hover:shadow-sm hover:shadow-scrim/10 ${
         selected ? 'border-oxblood ring-1 ring-oxblood' : status.border
       }`}
     >

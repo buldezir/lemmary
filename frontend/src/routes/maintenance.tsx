@@ -523,7 +523,7 @@ export function MaintenancePage() {
               {pruning ? t('maintenance.clearing') : t('maintenance.clearStale')}
             </Button>
             {jobsInFlight && activeJobs && (
-              <p className="text-xs text-amber-700">
+              <p className="text-xs text-amber-800">
                 {t('maintenance.waiting', { jobs: activeJobsLabel(activeJobs) })}
               </p>
             )}
@@ -554,7 +554,7 @@ export function MaintenancePage() {
           ) : embeddingStats === null ? (
             <p className="mt-4 text-xs text-ink-soft">{t('maintenance.embeddingUnknown')}</p>
           ) : !embeddingStats.enabled ? (
-            <p className="mt-4 text-xs text-amber-700">
+            <p className="mt-4 text-xs text-amber-800">
               {tNode('maintenance.noEmbeddingModel', {
                 link: (
                   <Link to="/settings/ai" className="font-medium underline">
