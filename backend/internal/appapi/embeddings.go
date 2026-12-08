@@ -7,6 +7,7 @@ import (
 
 	"github.com/pocketbase/pocketbase/core"
 
+	"lemmary/backend/internal/ai"
 	"lemmary/backend/internal/chunk"
 	"lemmary/backend/internal/config"
 	"lemmary/backend/internal/embedstore"
@@ -39,7 +40,7 @@ type embeddingBackfillResponse struct {
 func loadEmbeddingStats(app core.App, cfg config.Config) (embedstore.Stats, error) {
 	model := ""
 	if config.HasEmbedding(cfg) {
-		model = cfg.EmbeddingModel
+		model = ai.StoredModel(cfg.EmbeddingModel)
 	}
 	return embedstore.LoadStats(app.DB(), model, cfg.EmbeddingDims, chunk.Version, time.Now())
 }

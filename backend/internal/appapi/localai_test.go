@@ -1,6 +1,7 @@
 package appapi
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/pocketbase/pocketbase/core"
 
+	"lemmary/backend/internal/ai"
 	"lemmary/backend/internal/aiprovider"
 	"lemmary/backend/internal/config"
 	"lemmary/backend/internal/localai"
@@ -118,5 +120,28 @@ func TestLocalAIInstallRefusesAnotherProvider(t *testing.T) {
 	rec := postLocalAI(t, app, handlePostLocalAIInstall(app, m), `{"provider_id":"nope","job":"embed","model":"embeddinggemma-300m"}`)
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400", rec.Code)
+	}
+}
+
+type queryRecorder struct{ sent []string }
+
+func (q *queryRecorder) Name() string  { return "rec" }
+func (q *queryRecorder) Model() string { return localai.ModelEmbeddingGemma }
+func (q *queryRecorder) Dims() int     { return 0 }
+func (q *queryRecorder) Embed(_ context.Context, inputs []string) (ai.EmbedResult, error) {
+	q.sent = append(q.sent, inputs...)
+	return ai.EmbedResult{Vectors: [][]float32{{1}}}, nil
+}
+
+// Every search query reaches the embedder through embedQueryFunc, which is
+// where EmbeddingGemma's query prefix goes on.
+func TestQueriesCarryTheModelsQueryPrefix(t *testing.T) {
+	t.Parallel()
+	rec := &queryRecorder{}
+	if _, err := embedQueryFunc(rec)(context.Background(), "Stromrechnung 2024"); err != nil {
+		t.Fatal(err)
+	}
+	if len(rec.sent) != 1 || rec.sent[0] != "task: search result | query: Stromrechnung 2024" {
+		t.Fatalf("sent %q", rec.sent)
 	}
 }

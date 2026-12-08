@@ -1,0 +1,77 @@
+package migrations
+
+import (
+	"database/sql"
+	"errors"
+	"slices"
+
+	"github.com/pocketbase/dbx"
+	"github.com/pocketbase/pocketbase/core"
+	m "github.com/pocketbase/pocketbase/migrations"
+
+	"lemmary/backend/internal/aiprovider"
+)
+
+// Lemmary Local AI changed from a sidecar at an address to a provider built
+// into the app (internal/localai). A row from before points at a sidecar that is
+// being retired, with models the built-in provider does not have, so:
+//
+//   - its address and key go;
+//   - language-model bindings to it go: it no longer chats;
+//   - an embedding binding to another model (BAAI/bge-m3) goes, so search falls
+//     back to keywords with no data lost, and the archive re-embeds once the
+//     new model is bound;
+//   - an OCR binding to another model (lightonocr-2, apple-vision-ocr) goes.
+//
+// Left bound to nothing, the row shows as needing setup in Admin.
+func init() {
+	m.Register(convertLemmaryLocalAI, nil)
+}
+
+func convertLemmaryLocalAI(app core.App) error {
+	rows, err := app.FindAllRecords(aiprovider.CollectionName, dbx.HashExp{"sdk": aiprovider.SDKLemmaryLocalAI})
+	if err != nil || len(rows) == 0 {
+		return err
+	}
+	settings, err := app.FindRecordById("app_settings", "appsettings0001")
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	for _, row := range rows {
+		row.Set("base_url", "")
+		row.Set("api_key", "")
+		if err := app.Save(row); err != nil {
+			return err
+		}
+		if settings != nil {
+			unbindRetiredLocalAI(settings, row.Id)
+		}
+	}
+	if settings == nil {
+		return nil
+	}
+	return app.Save(settings)
+}
+
+func unbindRetiredLocalAI(settings *core.Record, id string) {
+	unbind := func(field, model string, keep func(string) bool) {
+		if settings.GetString(field) == id && !keep(settings.GetString(model)) {
+			settings.Set(field, "")
+			settings.Set(model, "")
+		}
+	}
+	none := func(string) bool { return false }
+	serves := func(purpose aiprovider.ModelPurpose) func(string) bool {
+		return func(model string) bool {
+			return slices.ContainsFunc(aiprovider.BuiltInModels(purpose), func(m aiprovider.Model) bool { return m.ID == model })
+		}
+	}
+	unbind("extract_provider_id", "extract_model", none)
+	unbind("research_provider_id", "research_model", none)
+	unbind("ocr_provider_id", "ocr_model", serves(aiprovider.PurposeOCR))
+	before := settings.GetString("embedding_model")
+	unbind("embedding_provider_id", "embedding_model", serves(aiprovider.PurposeEmbedding))
+	if settings.GetString("embedding_model") != before {
+		settings.Set("embedding_dims", 0)
+	}
+}

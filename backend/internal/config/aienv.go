@@ -239,6 +239,11 @@ func parseOCR(llm aiprovider.ProviderSpec) (aiprovider.ProviderSpec, error) {
 			"%s=%q cannot be configured from the environment: it is signed in to from Settings, not given a key (want one of %s)",
 			EnvOCRSDK, sdk, strings.Join(aiprovider.EnvOCRSDKs(), ", "))
 	}
+	if aiprovider.BuiltIn(sdk) {
+		return aiprovider.ProviderSpec{}, fmt.Errorf(
+			"%s=%q cannot be configured from the environment: it is set up in Admin, where its licences are accepted (want one of %s)",
+			EnvOCRSDK, sdk, strings.Join(aiprovider.EnvOCRSDKs(), ", "))
+	}
 
 	// The same SDK is the same endpoint, so reuse the language model credential.
 	if sdk == llm.SDK {
@@ -260,7 +265,6 @@ func parseOCR(llm aiprovider.ProviderSpec) (aiprovider.ProviderSpec, error) {
 	if err := missingAddress(EnvOCRSDK, sdk, EnvOCRBaseURL, baseURL); err != nil {
 		return aiprovider.ProviderSpec{}, err
 	}
-	model = strutil.FirstNonEmpty(model, aiprovider.DefaultOCRModel(sdk))
 	if aiprovider.RequiresOCRModel(sdk) && model == "" {
 		if sdk == llm.SDK {
 			model = llm.Model
@@ -310,10 +314,10 @@ func parseEmbedding(llm aiprovider.ProviderSpec) (aiprovider.ProviderSpec, error
 		}
 		return aiprovider.ProviderSpec{}, nil
 	}
-	if !aiprovider.CanEmbed(sdk) {
+	if !aiprovider.CanEmbed(sdk) || !aiprovider.EnvConfigurable(sdk) {
 		return aiprovider.ProviderSpec{}, fmt.Errorf(
-			"%s=%q cannot serve embeddings (want one of %s)",
-			EnvAIEmbeddingSDK, sdk, strings.Join(aiprovider.EmbeddingSDKs(), ", "))
+			"%s=%q cannot serve embeddings when configured from the environment (want one of %s)",
+			EnvAIEmbeddingSDK, sdk, strings.Join(aiprovider.EnvEmbeddingSDKs(), ", "))
 	}
 	if model == "" {
 		return aiprovider.ProviderSpec{}, fmt.Errorf(

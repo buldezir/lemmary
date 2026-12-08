@@ -245,8 +245,6 @@ export const ru: Catalog = {
     'Необязательно. Задаёт OCR-движок Docling — rapidocr (по умолчанию, модели PP-OCR от PaddleOCR), easyocr, tesserocr или tesseract. Неизвестное имя молча игнорируется, поэтому проверьте написание.',
   'providers.keylessHint':
     'Работает на вашем собственном хосте, поэтому API-ключ не нужен — адрес и есть вся настройка.',
-  'providers.lemmaryLocalAiHint':
-    'Работает на Mac или Linux-машине с GPU NVIDIA в вашей сети, поэтому API-ключ не нужен. Укажите её адрес, например http://<host>:5001/v1.',
   'providers.docsGoogleVision': 'API-ключ Google Vision',
   'providers.docsChatgpt': 'Вход в ChatGPT',
   'providers.docsGuidedSetup': 'пошаговая настройка провайдера ИИ',
@@ -789,6 +787,98 @@ export const ru: Catalog = {
   'providersBlock.deleteFailed': 'Не удалось удалить провайдера',
   'providersBlock.deleteConfirm':
     'Удалить провайдера «{name}»? Его API-ключ будет удалён вместе с ним.',
+  'providers.builtInHint':
+    'Работает на процессоре этого сервера: без адреса и без ключа. После сохранения выберите, что скачать.',
+  'setupWizard.localStart':
+    'Настроить Lemmary Local AI',
+  'providersBlock.builtIn':
+    'встроенный',
+  'providersBlock.setupRequired':
+    'нужна настройка',
+  'providersBlock.manage':
+    'Управлять',
+  'providersBlock.localJobs':
+    'OCR: {ocr} · эмбеддинги: {embedding}',
+  'providersBlock.localUnused':
+    'не используется',
+  'localAi.title':
+    'Lemmary Local AI',
+  'localAi.loading':
+    'Загрузка…',
+  'localAi.loadFailed':
+    'Не удалось загрузить состояние Local AI',
+  'localAi.acceptFailed':
+    'Не удалось сохранить принятие лицензии',
+  'localAi.installFailed':
+    'Не удалось начать загрузку',
+  'localAi.licenceTextFailed':
+    'Текст лицензии не удалось загрузить здесь. Он есть на huggingface.co/llamaindex/OCRia-nano.',
+  'localAi.intro':
+    'Lemmary Local AI распознаёт и индексирует документы на процессоре этого сервера, так что они его не покидают. Ничего не скачивается, пока вы не выберете на следующем шаге:',
+  'localAi.introOcr':
+    'Движок OCR (LiteParse с Tesseract): {size}',
+  'localAi.introOcria':
+    'Необязательная, более точная модель OCR (OCRia-nano): {size}',
+  'localAi.introEmbed':
+    'Движок эмбеддингов (llama.cpp) и EmbeddingGemma-300M: {size}',
+  'localAi.introCpu':
+    'OCR и индексация нагружают процессор, пока работают, а эмбеддинги занимают около 0,4 ГБ памяти. Файлы хранятся в LOCAL_AI_DIR, вне резервной копии.',
+  'localAi.introGeneral':
+    'Для извлечения, чата и исследований по-прежнему нужна языковая модель: добавьте для Основного ИИ другого провайдера.',
+  'localAi.gemmaTitle':
+    'Эмбеддинги: EmbeddingGemma',
+  'localAi.gemmaSummary':
+    'EmbeddingGemma — модель Google, распространяемая на условиях Gemma Terms of Use. Её можно использовать для любых целей, в том числе коммерческих, если соблюдать правила Google о запрещённом использовании и передавать эти условия всем, с кем вы делитесь моделью.',
+  'localAi.gemmaLinks':
+    'Прочитайте {terms} и {policy}.',
+  'localAi.gemmaTerms':
+    'условия использования Gemma',
+  'localAi.gemmaPolicy':
+    'правила о запрещённом использовании',
+  'localAi.gemmaAccept':
+    'Принять условия и скачать ({size})',
+  'localAi.gemmaSkip':
+    'Пропустить эмбеддинги: искать только по ключевым словам',
+  'localAi.ocrTitle':
+    'OCR',
+  'localAi.ocriaSummary':
+    'OCRia-nano распознаёт сканы гораздо лучше Tesseract. Её лицензия, OCRia-nano-1 Model License от LlamaIndex, разрешает личное использование, исследования и использование организациями с годовой выручкой менее 2 млн долларов США и привлечённым финансированием менее 2 млн долларов США. Её нельзя использовать для сервиса, конкурирующего с LlamaParse или LlamaCloud, или в его составе.',
+  'localAi.ocriaText':
+    'OCRia-nano-1 Model License',
+  'localAi.ocriaAccept':
+    'Принять лицензию и использовать OCRia-nano ({size})',
+  'localAi.useTesseract':
+    'Использовать Tesseract ({size})',
+  'localAi.keepOcr':
+    'Оставить OCR на {name}',
+  'localAi.notices':
+    'Также скачиваются, под открытыми лицензиями без принятия: LiteParse, Tesseract и его языковые данные (Apache 2.0), llama.cpp и ONNX Runtime (MIT).',
+  'localAi.download':
+    'Скачать и настроить',
+  'localAi.ready':
+    'Готово',
+  'localAi.failed':
+    'Ошибка',
+  'localAi.done':
+    'Готово. Выбранное теперь назначено Lemmary Local AI.',
+  'localAi.downloading':
+    'Идёт загрузка. Это окно можно закрыть: загрузка продолжится, а каждая задача будет назначена, как только её файлы пройдут проверку.',
+  'localAi.failedHint':
+    'Загрузка не удалась. Повторите попытку или проверьте, что этот сервер может обращаться к github.com и huggingface.co.',
+  'localAi.continueInBackground':
+    'Продолжить в фоне',
+  'localAi.rowDownloading':
+    'Скачано {done} из {total}',
+  'localAi.asset.llama':
+    'Сервер llama.cpp',
+  'localAi.asset.embeddinggemma':
+    'EmbeddingGemma-300M',
+  'localAi.asset.lit':
+    'Движок OCR LiteParse',
+  'localAi.asset.tessdata':
+    'Языковые данные Tesseract (английский, немецкий, русский)',
+  'localAi.asset.ocria':
+    'Модель OCRia-nano и ONNX Runtime',
   'providersBlock.title': 'Провайдеры',
   'providersBlock.intro':
     'Аккаунт или эндпоинт, на котором работают модели ниже. Какой провайдер для какой задачи подходит и сколько стоит, описано в разделе {providersLink}; {guidedLink} поможет бесплатно запустить один из них.',
@@ -870,16 +960,14 @@ export const ru: Catalog = {
   'setupWizard.where': 'Где работает ИИ',
   'setupWizard.cloud': 'Облако',
   'setupWizard.cloudHint': 'Облачные API, один или два ключа',
-  'setupWizard.local': 'Полностью локально',
-  'setupWizard.localHint': 'Lemmary Local AI на вашем Mac или GPU-сервере',
+  'setupWizard.local':
+    'На этом сервере',
+  'setupWizard.localHint':
+    'OCR и поиск с Lemmary Local AI',
   'setupWizard.localIntro':
-    'Lemmary Local AI распознаёт, индексирует и извлекает данные на Mac или Linux-машине с GPU NVIDIA в вашей сети, так что документы её не покидают. Установите его там и укажите адрес машины.',
-  'setupWizard.localDownload': 'Скачать последнюю версию',
-  'setupWizard.localGuide': 'Руководство по Lemmary Local AI',
-  'setupWizard.localTextModel':
-    'Извлечение, чат и поиск работают на текстовой модели приложения, поэтому включите её там. Модель небольшая: для более сильного чата добавьте облачного провайдера для Основного ИИ на следующем шаге или позже в настройках.',
+    'Lemmary Local AI распознаёт и индексирует документы на процессоре этого сервера, так что они его не покидают. Для извлечения, чата и исследований по-прежнему нужна языковая модель — её вы добавите следующим шагом.',
   'setupWizard.manualIntro':
-    'Добавьте провайдера. OpenAI, OpenRouter или Mistral могут выполнять извлечение и чат; Google Vision или Mistral OCR — распознавание текста, а один провайдер Mistral покрывает и то, и другое. Lemmary Local AI выполняет OCR, эмбеддинги и извлечение на вашем собственном Mac или Linux-машине с GPU, без API-ключа. Подписка ChatGPT покрывает извлечение, чат и OCR в рамках уже оплаченного места, вообще без API-ключа — вместо него вы входите по коду.',
+    'Добавьте провайдера. OpenAI, OpenRouter или Mistral могут выполнять извлечение и чат; Google Vision или Mistral OCR — распознавание текста, а один провайдер Mistral покрывает и то, и другое. Lemmary Local AI выполняет OCR и эмбеддинги на этом сервере, без API-ключа. Подписка ChatGPT покрывает извлечение, чат и OCR в рамках уже оплаченного места, вообще без API-ключа — вместо него вы входите по коду.',
   'setupWizard.manualNoAccount':
     'Ещё нет аккаунта у провайдера? {link} — бесплатный ключ Mistral для OCR и Opencode Go для языковой модели.',
   'setupWizard.backToGuided': 'Вернуться к пошаговой настройке',

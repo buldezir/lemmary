@@ -1,6 +1,14 @@
 package i18n
 
 var catalog = map[string]map[string]string{
+	"%s is not installed; set it up with Manage on the Lemmary Local AI provider first": {
+		"de": "%s ist nicht installiert; richten Sie es zuerst über „Verwalten“ beim Anbieter Lemmary Local AI ein",
+		"ru": "%s не установлена; сначала настройте её через «Управлять» у провайдера Lemmary Local AI",
+	},
+	"Lemmary Local AI is not set up for this. Open Admin → AI → Providers and choose Manage on it.": {
+		"de": "Lemmary Local AI ist dafür nicht eingerichtet. Öffnen Sie Admin → KI → Anbieter und wählen Sie dort „Verwalten“.",
+		"ru": "Lemmary Local AI для этого не настроен. Откройте «Администрирование → ИИ → Провайдеры» и выберите «Управлять».",
+	},
 	"Accept the model's licence before downloading it.": {
 		"de": "Akzeptieren Sie die Lizenz des Modells, bevor Sie es herunterladen.",
 		"ru": "Примите лицензию модели, прежде чем её скачивать.",

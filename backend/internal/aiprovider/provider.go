@@ -30,7 +30,8 @@ type Provider struct {
 // Configured is whether this row can actually serve a request. What that takes
 // differs by SDK: a credential for the hosted ones, a completed sign-in for the
 // ones that mint their own, an address for the local sidecars, which have no
-// account behind them.
+// account behind them, and nothing for the built-in one, whose models are
+// checked when a job is bound to them.
 func (p Provider) Configured() bool {
 	if RequiresOAuth(p.SDK) {
 		return strings.TrimSpace(p.OAuth) != ""
@@ -38,7 +39,7 @@ func (p Provider) Configured() bool {
 	if RequiresAPIKey(p.SDK) {
 		return strings.TrimSpace(p.APIKey) != ""
 	}
-	return strings.TrimSpace(p.BaseURL) != ""
+	return !RequiresBaseURL(p.SDK) || strings.TrimSpace(p.BaseURL) != ""
 }
 
 func FromRecord(record *core.Record) Provider {

@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 
+	"lemmary/backend/internal/aiprovider"
 	"lemmary/backend/internal/appapi"
 	"lemmary/backend/internal/authguard"
 	"lemmary/backend/internal/chatgpt"
@@ -85,6 +86,19 @@ func Register(app *pocketbase.PocketBase, rt *config.Runtime, publicDir string, 
 	// The OCR and embedding factories reach it through localai.Current.
 	localAI := localai.FromEnv()
 	localai.Use(localAI)
+	// llama-server holds ~0.4 GB while it runs, so it runs only while
+	// embeddings are bound to it, and is warmed before the first document.
+	rt.OnReload(func(_ core.App, snap config.Snapshot) {
+		if p := snap.Cfg.EmbeddingProvider; p != nil && aiprovider.BuiltIn(p.SDK) && config.HasEmbedding(snap.Cfg) {
+			go localAI.WarmEmbeddings()
+		} else {
+			localAI.StopEmbeddings()
+		}
+	})
+	app.OnTerminate().BindFunc(func(e *core.TerminateEvent) error {
+		localAI.StopEmbeddings()
+		return e.Next()
+	})
 	appapi.Register(app, rt, ft, lim, badLimitKeys, backfill, gate, ingestDir != "", imapScanner, config.FeedbackURLFromEnv(), localAI)
 	// After config.RegisterHooks, so the settings singleton and env-seeded
 	// providers exist by the time an account is minted.

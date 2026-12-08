@@ -13,6 +13,7 @@ import (
 	"lemmary/backend/internal/chunk"
 	"lemmary/backend/internal/embedstore"
 	"lemmary/backend/internal/models"
+	"lemmary/backend/internal/testpb"
 )
 
 func freshState() embedstore.State {
@@ -209,5 +210,56 @@ func TestRetryDelayGrowsAndStops(t *testing.T) {
 	// outage would never come back.
 	if retryMax > 24*time.Hour {
 		t.Fatalf("retryMax = %v", retryMax)
+	}
+}
+
+// recordingEmbedder answers with one short vector per input and keeps what it
+// was sent.
+type recordingEmbedder struct {
+	stubEmbedder
+	sent [][]string
+}
+
+func (r *recordingEmbedder) Embed(_ context.Context, inputs []string) (ai.EmbedResult, error) {
+	r.sent = append(r.sent, inputs)
+	out := ai.EmbedResult{Vectors: make([][]float32, len(inputs))}
+	for i := range inputs {
+		out.Vectors[i] = []float32{1, 0, 0, 0}
+	}
+	return out, nil
+}
+
+// The document path sends EmbeddingGemma its document prefix and records the
+// prefix's digest with the vectors, so a later prefix change reads as stale and
+// the backfill picks the document up again.
+func TestEmbedDocumentSendsThePrefixAndStoresItsFingerprint(t *testing.T) {
+	app := testpb.Open(t)
+	if err := embedstore.EnsureSchema(app.DB()); err != nil {
+		t.Fatal(err)
+	}
+	doc := planTestDocument(t, "Die Rechnung wurde bezahlt.")
+	embedder := &recordingEmbedder{stubEmbedder: stubEmbedder{model: "embeddinggemma-300m"}}
+
+	if _, err := EmbedDocument(context.Background(), app, embedder, doc, false, nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(embedder.sent) != 1 || !strings.HasPrefix(embedder.sent[0][0], "title: none | text: ") {
+		t.Fatalf("sent %q, want the document prefix", embedder.sent)
+	}
+	state, _, err := embedstore.Get(app.DB(), doc.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Model != ai.StoredModel("embeddinggemma-300m") {
+		t.Fatalf("stored model %q", state.Model)
+	}
+
+	// Vectors written before the prefix (or with another one) carry another
+	// fingerprint, and are re-embedded rather than skipped.
+	if _, err := app.DB().NewQuery(`UPDATE document_embeddings SET model = 'embeddinggemma-300m'`).Execute(); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := EmbedDocument(context.Background(), app, embedder, doc, false, nil); err != nil || res.Skipped {
+		t.Fatalf("an old fingerprint was taken as fresh: %+v, %v", res, err)
 	}
 }

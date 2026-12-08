@@ -160,7 +160,7 @@ func buildAgentTools(app core.App, rt *config.Runtime, idx *fulltext.Index, user
 
 func embedQueryFunc(embedder ai.Embedder) func(context.Context, string) ([]float32, error) {
 	return func(ctx context.Context, text string) ([]float32, error) {
-		result, err := embedder.Embed(ctx, []string{text})
+		result, err := embedder.Embed(ctx, []string{ai.QueryInput(embedder.Model(), text)})
 		if err != nil {
 			return nil, err
 		}

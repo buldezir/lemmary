@@ -199,8 +199,6 @@ export const en = {
     'Optional. Names Docling’s OCR engine — rapidocr (the default, PaddleOCR’s PP-OCR models), easyocr, tesserocr or tesseract. An unrecognised name is ignored silently, so check the spelling.',
   'providers.keylessHint':
     'Runs on your own host, so no API key is needed — the address is the whole configuration.',
-  'providers.lemmaryLocalAiHint':
-    'Runs on a Mac or a Linux machine with an NVIDIA GPU on your network, so no API key is needed. Enter its address, such as http://<host>:5001/v1.',
   'providers.docsGoogleVision': 'Google Vision API key',
   'providers.docsChatgpt': 'ChatGPT sign-in',
   'providers.docsGuidedSetup': 'guided AI provider setup',
@@ -677,6 +675,98 @@ export const en = {
   'providersBlock.deleted': 'Provider deleted.',
   'providersBlock.deleteFailed': 'Failed to delete provider',
   'providersBlock.deleteConfirm': 'Delete the provider "{name}"? Its API key is deleted with it.',
+  'providers.builtInHint':
+    'Runs on this server’s CPU: no address and no key. After saving, choose what to download.',
+  'setupWizard.localStart':
+    'Set up Lemmary Local AI',
+  'providersBlock.builtIn':
+    'built in',
+  'providersBlock.setupRequired':
+    'setup required',
+  'providersBlock.manage':
+    'Manage',
+  'providersBlock.localJobs':
+    'OCR: {ocr} · embeddings: {embedding}',
+  'providersBlock.localUnused':
+    'not used',
+  'localAi.title':
+    'Lemmary Local AI',
+  'localAi.loading':
+    'Loading…',
+  'localAi.loadFailed':
+    'Failed to load the Local AI status',
+  'localAi.acceptFailed':
+    'Failed to record the licence',
+  'localAi.installFailed':
+    'Failed to start the download',
+  'localAi.licenceTextFailed':
+    'The licence text could not be loaded here. Read it at huggingface.co/llamaindex/OCRia-nano.',
+  'localAi.intro':
+    'Lemmary Local AI reads and indexes your documents on this server’s CPU, so they never leave it. Nothing is downloaded until you choose on the next step:',
+  'localAi.introOcr':
+    'OCR engine (LiteParse with Tesseract): {size}',
+  'localAi.introOcria':
+    'Optional, better OCR model (OCRia-nano): {size}',
+  'localAi.introEmbed':
+    'Embeddings engine (llama.cpp) and EmbeddingGemma-300M: {size}',
+  'localAi.introCpu':
+    'OCR and indexing use the CPU while they run, and embeddings about 0.4 GB of memory. The files go to LOCAL_AI_DIR, outside the backup.',
+  'localAi.introGeneral':
+    'Extraction, chat and research still need a language model: add another provider for General AI.',
+  'localAi.gemmaTitle':
+    'Embeddings: EmbeddingGemma',
+  'localAi.gemmaSummary':
+    'EmbeddingGemma is Google’s model, under the Gemma Terms of Use. You may use it for any purpose, including commercially, as long as you follow Google’s prohibited-use policy and pass the terms on to anyone you share the model with.',
+  'localAi.gemmaLinks':
+    'Read the {terms} and the {policy}.',
+  'localAi.gemmaTerms':
+    'Gemma Terms of Use',
+  'localAi.gemmaPolicy':
+    'prohibited-use policy',
+  'localAi.gemmaAccept':
+    'Accept the terms and download ({size})',
+  'localAi.gemmaSkip':
+    'Skip embeddings: search by keywords only',
+  'localAi.ocrTitle':
+    'OCR',
+  'localAi.ocriaSummary':
+    'OCRia-nano reads scans far better than Tesseract. Its licence, the OCRia-nano-1 Model License by LlamaIndex, allows personal use, research, and use by organisations with under $2M yearly revenue and under $2M funding raised. It may never be used to provide, or as part of, a service competing with LlamaParse or LlamaCloud.',
+  'localAi.ocriaText':
+    'OCRia-nano-1 Model License',
+  'localAi.ocriaAccept':
+    'Accept the licence and use OCRia-nano ({size})',
+  'localAi.useTesseract':
+    'Use Tesseract ({size})',
+  'localAi.keepOcr':
+    'Keep OCR on {name}',
+  'localAi.notices':
+    'Also downloaded, under open-source licences with nothing to accept: LiteParse, Tesseract and its language data (Apache 2.0), llama.cpp and ONNX Runtime (MIT).',
+  'localAi.download':
+    'Download and set up',
+  'localAi.ready':
+    'Ready',
+  'localAi.failed':
+    'Failed',
+  'localAi.done':
+    'Done. What you chose is now bound to Lemmary Local AI.',
+  'localAi.downloading':
+    'Downloading. You can close this: the downloads continue, and each job is bound once its files are verified.',
+  'localAi.failedHint':
+    'A download failed. Retry, or check that this server can reach github.com and huggingface.co.',
+  'localAi.continueInBackground':
+    'Continue in the background',
+  'localAi.rowDownloading':
+    'Downloading {done} of {total}',
+  'localAi.asset.llama':
+    'llama.cpp server',
+  'localAi.asset.embeddinggemma':
+    'EmbeddingGemma-300M',
+  'localAi.asset.lit':
+    'LiteParse OCR engine',
+  'localAi.asset.tessdata':
+    'Tesseract language data (English, German, Russian)',
+  'localAi.asset.ocria':
+    'OCRia-nano model and ONNX Runtime',
   'providersBlock.title': 'Providers',
   'providersBlock.intro':
     'An account or endpoint the models below run on. Which provider can do which job, and what each costs, is in {providersLink}; the {guidedLink} gets one working for free.',
@@ -757,16 +847,14 @@ export const en = {
   'setupWizard.where': 'Where AI runs',
   'setupWizard.cloud': 'Cloud',
   'setupWizard.cloudHint': 'Hosted APIs, one or two keys',
-  'setupWizard.local': 'Fully local',
-  'setupWizard.localHint': 'Lemmary Local AI on your Mac or GPU server',
+  'setupWizard.local':
+    'On this server',
+  'setupWizard.localHint':
+    'OCR and search with Lemmary Local AI',
   'setupWizard.localIntro':
-    'Lemmary Local AI reads, indexes and extracts on a Mac or a Linux machine with an NVIDIA GPU on your network, so your documents never leave it. Install it there, then enter its address.',
-  'setupWizard.localDownload': 'Download the latest release',
-  'setupWizard.localGuide': 'Read the Lemmary Local AI guide',
-  'setupWizard.localTextModel':
-    'Extraction, chat and search run on the app’s text model, so switch it on there. It is small: for stronger chat, add a hosted provider for General AI on the next step or later in Settings.',
+    'Lemmary Local AI reads and indexes your documents on this server’s CPU, so they never leave it. Extraction, chat and research still need a language model, which you add next.',
   'setupWizard.manualIntro':
-    "Add a provider. OpenAI, OpenRouter, or Mistral can run extraction and chat; Google Vision or Mistral OCR can run OCR, and one Mistral provider covers both. Lemmary Local AI runs OCR, embeddings and extraction on a Mac or a Linux GPU machine of your own, with no API key. A ChatGPT subscription covers extraction, chat and OCR on the seat you already pay for, with no API key at all — you sign in with a code instead.",
+    'Add a provider. OpenAI, OpenRouter, or Mistral can run extraction and chat; Google Vision or Mistral OCR can run OCR, and one Mistral provider covers both. Lemmary Local AI runs OCR and embeddings on this server, with no API key. A ChatGPT subscription covers extraction, chat and OCR on the seat you already pay for, with no API key at all — you sign in with a code instead.',
   'setupWizard.manualNoAccount':
     'No provider account yet? {link} — a free Mistral key for OCR, Opencode Go for the language model.',
   'setupWizard.backToGuided': 'Back to the guided setup',

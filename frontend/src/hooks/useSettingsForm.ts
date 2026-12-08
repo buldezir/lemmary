@@ -16,7 +16,7 @@ import { useAsync } from './useAsync'
  * which is what lets the tabs live on separate routes.
  */
 export function useSettingsForm<T extends object>(pick: (settings: AppSettings) => T) {
-  const { data, loading, error: loadError } = useAsync(getAppSettings, [])
+  const { data, loading, error: loadError, reload } = useAsync(getAppSettings, [])
   const [form, setForm] = useState<T | null>(null)
   // The form as last loaded or saved: what `dirty` compares against.
   const [saved, setSaved] = useState<T | null>(null)
@@ -101,5 +101,7 @@ export function useSettingsForm<T extends object>(pick: (settings: AppSettings) 
     updateFields,
     save,
     setError,
+    /** Re-reads the record, for a tab whose values the server changed itself. */
+    reload,
   }
 }

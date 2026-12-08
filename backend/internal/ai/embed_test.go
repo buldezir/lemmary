@@ -504,3 +504,35 @@ func TestEmbedAgainstAKeylessEndpoint(t *testing.T) {
 		t.Fatalf("Name() = %q", e.Name())
 	}
 }
+
+// EmbeddingGemma is trained on instructions in front of documents and queries;
+// every other model must be sent its text untouched.
+func TestEmbedPrefixesFollowTheModel(t *testing.T) {
+	const gemma = "embeddinggemma-300m"
+	if got := DocumentInputs(gemma, []string{"Rechnung"}); got[0] != "title: none | text: Rechnung" {
+		t.Fatalf("document input = %q", got[0])
+	}
+	if got := QueryInput(gemma, "invoice"); got != "task: search result | query: invoice" {
+		t.Fatalf("query input = %q", got)
+	}
+	if got := DocumentInputs("text-embedding-3-small", []string{"Rechnung"}); got[0] != "Rechnung" {
+		t.Fatalf("an unprefixed model got %q", got[0])
+	}
+	if got := QueryInput("BAAI/bge-m3", "invoice"); got != "invoice" {
+		t.Fatalf("an unprefixed model got %q", got)
+	}
+	if StoredModel("text-embedding-3-small") != "text-embedding-3-small" {
+		t.Fatal("an unprefixed model's stored vectors would all go stale")
+	}
+	stored := StoredModel(gemma)
+	if !strings.HasPrefix(stored, gemma+"#") {
+		t.Fatalf("stored model %q does not carry the prefix digest", stored)
+	}
+	prev := embedPrefixes[gemma]
+	embedPrefixes[gemma] = struct{ document, query string }{"title: none | text: ", "task: question answering | query: "}
+	changed := StoredModel(gemma)
+	embedPrefixes[gemma] = prev
+	if changed == stored {
+		t.Fatal("changing the prefix leaves stored vectors looking current")
+	}
+}

@@ -13,6 +13,7 @@ import (
 
 	"lemmary/backend/internal/aiprovider"
 	"lemmary/backend/internal/config"
+	"lemmary/backend/internal/localai"
 	"lemmary/backend/internal/i18n"
 	"lemmary/backend/internal/strutil"
 )
@@ -330,6 +331,7 @@ func applySettingsPatch(app core.App, record *core.Record, req settingsPatchRequ
 	// Read before the write so a change can be detected: switching model or
 	// endpoint invalidates the recorded vector length and every stored vector.
 	embeddingBefore := embeddingBinding(record)
+	ocrBefore := ocrBinding(record)
 	if err := applyBindingsPatch(app, record, req); err != nil {
 		return err
 	}
@@ -357,6 +359,9 @@ func applySettingsPatch(app core.App, record *core.Record, req settingsPatchRequ
 	if err := validateBindings(app, record); err != nil {
 		return err
 	}
+	if err := checkBuiltInInstalled(app, record, ocrBefore, embeddingBefore); err != nil {
+		return err
+	}
 	if embeddingBinding(record) != embeddingBefore {
 		record.Set("embedding_dims", 0)
 	}
@@ -373,6 +378,39 @@ func applyMCPPatch(record *core.Record, capabilities *[]string) error {
 		}
 	}
 	record.Set("mcp_capabilities", *capabilities)
+	return nil
+}
+
+func ocrBinding(record *core.Record) string {
+	return strings.TrimSpace(record.GetString("ocr_provider_id")) + "|" +
+		strings.TrimSpace(record.GetString("ocr_model"))
+}
+
+// checkBuiltInInstalled refuses binding a job to a built-in model whose files
+// are not downloaded, which would fail every document. Only a changed binding
+// is checked: an install whose volume was lost must not block saving the rest
+// of Settings.
+func checkBuiltInInstalled(app core.App, record *core.Record, ocrBefore, embeddingBefore string) error {
+	for _, b := range []struct {
+		job           localai.Job
+		before, after string
+		field, model  string
+	}{
+		{localai.JobOCR, ocrBefore, ocrBinding(record), "ocr_provider_id", "ocr_model"},
+		{localai.JobEmbed, embeddingBefore, embeddingBinding(record), "embedding_provider_id", "embedding_model"},
+	} {
+		if b.before == b.after || strings.TrimSpace(record.GetString(b.field)) == "" {
+			continue
+		}
+		p, err := aiprovider.FindByID(app, strings.TrimSpace(record.GetString(b.field)))
+		if err != nil || p == nil || !aiprovider.BuiltIn(p.SDK) {
+			continue
+		}
+		model := strings.TrimSpace(record.GetString(b.model))
+		if !localai.Current().Ready(b.job, model) {
+			return errInvalid("%s is not installed; set it up with Manage on the Lemmary Local AI provider first", model)
+		}
+	}
 	return nil
 }
 

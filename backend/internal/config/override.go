@@ -8,6 +8,7 @@ import (
 	"github.com/pocketbase/pocketbase/core"
 	"lemmary/backend/internal/ai"
 	"lemmary/backend/internal/aiprovider"
+	"lemmary/backend/internal/localai"
 	"lemmary/backend/internal/ocr"
 	"lemmary/backend/internal/websearch"
 )
@@ -284,6 +285,10 @@ func buildWebSearch(app core.App, cfg Config, p *aiprovider.Provider, logger *sl
 func buildEmbedder(app core.App, cfg Config, p *aiprovider.Provider, model string, logger *slog.Logger) ai.Embedder {
 	if p == nil || !p.Configured() || !aiprovider.CanEmbed(p.SDK) || model == "" {
 		return nil
+	}
+	if aiprovider.BuiltIn(p.SDK) {
+		return ai.NewEmbedder(p.SDK, "", model, localai.EmbeddingsBaseURL, cfg.EmbeddingDims, cfg.OpenAITimeout, logger,
+			localai.Current().EmbeddingsClient(cfg.OpenAITimeout))
 	}
 	key, _ := providerCredential(app, p, logger)
 	return ai.NewEmbedder(p.SDK, key, model, p.BaseURL, cfg.EmbeddingDims, cfg.OpenAITimeout, logger)

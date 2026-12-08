@@ -6,6 +6,7 @@ import { createSetupAdmin, getSetupStatus, type SetupStatus } from '../lib/api/m
 import {
   canEmbedProvider,
   createAIProvider,
+  isBuiltInProvider,
   isLLMProvider,
   listAIProviders,
   listProviderModels,
@@ -19,7 +20,6 @@ import {
   keylessProviderHint,
   SDK_DEFAULT_BASE,
   SDK_OPTIONS,
-  updateAIProvider,
   type AIProvider,
   type ModelPurpose,
   type ProviderSDK,
@@ -28,6 +28,7 @@ import { getAppSettings, updateAppSettings } from '../lib/api/settings'
 import { docsUrl, t, tNode } from '../i18n'
 import { AppFooter } from './AppFooter'
 import { ChatGPTSignIn } from './ChatGPTSignIn'
+import { LocalAISetup } from './LocalAISetup'
 import { Combobox } from './Combobox'
 import { ProviderModelFields } from './ProviderModelFields'
 import {
@@ -51,11 +52,9 @@ type Step = 'admin' | 'passkey' | 'providers' | 'models' | 'done'
 
 type ProviderForm = 'guided' | 'manual' | 'local'
 
-const LOCAL_AI_RELEASE = 'https://github.com/buldezir/lemmary-local-ai/releases/latest'
-
 // The quick form asks for a key and nothing else, so it leaves out mistral (its
-// own field) and every SDK that takes no key: chatgpt signs in, and Lemmary
-// Local AI needs an address. All are in the manual form.
+// own field) and every SDK that takes no key, such as chatgpt, which signs in.
+// All are in the manual form.
 const generalSdkOptions = SDK_OPTIONS.filter(
   (option) => isLLMProvider(option.value) && option.value !== 'mistral' && requiresAPIKey(option.value),
 )
@@ -97,7 +96,8 @@ export function SetupWizard({ appName, accent, initialStatus, onComplete }: Setu
   const [mistralKey, setMistralKey] = useState('')
   const [generalSdk, setGeneralSdk] = useState<ProviderSDK>('opencode')
   const [generalKey, setGeneralKey] = useState('')
-  const [localURL, setLocalURL] = useState('')
+  // The built-in row the local path created, while its setup is on screen.
+  const [localProvider, setLocalProvider] = useState<AIProvider | null>(null)
   const [sdk, setSdk] = useState<ProviderSDK>('openai')
   const [alias, setAlias] = useState('')
   const [baseURL, setBaseURL] = useState(SDK_DEFAULT_BASE.openai)
@@ -135,7 +135,10 @@ export function SetupWizard({ appName, accent, initialStatus, onComplete }: Setu
         // never the orphaned string the picker has no catalogue entry for.
         const saved = (id: string, model: string, provider?: AIProvider) =>
           provider && provider.id === id ? model : ''
-        const ocr = byId(settings.ocr_provider_id) ?? named('ocr') ?? nextProviders[0]
+        // The built-in provider is bound by its own setup, once its files are
+        // downloaded, so it is never the fallback here.
+        const hosted = nextProviders.filter((item) => !isBuiltInProvider(item.sdk))
+        const ocr = byId(settings.ocr_provider_id) ?? named('ocr') ?? hosted[0]
         setOcrProviderId(ocr?.id ?? '')
         const ocrChoice =
           saved(settings.ocr_provider_id, settings.ocr_model, ocr) ||
@@ -156,14 +159,14 @@ export function SetupWizard({ appName, accent, initialStatus, onComplete }: Setu
         const embed =
           byId(settings.embedding_provider_id) ??
           named('embedding') ??
-          nextProviders.find((item) => canEmbedProvider(item.sdk))
+          hosted.find((item) => canEmbedProvider(item.sdk))
         setEmbeddingProviderId(embed?.id ?? '')
         setEmbeddingModel(
           saved(settings.embedding_provider_id, settings.embedding_model, embed) ||
             recommendedModel(embed?.sdk, 'embedding'),
         )
-        // A catalogue of one is no choice, which is how Lemmary Local AI's OCR
-        // and text models, whose names depend on the machine, arrive bound.
+        // A catalogue of one is no choice, so a provider serving a single model
+        // arrives bound to it.
         const fillSole = async (
           model: string,
           provider: AIProvider | undefined,
@@ -276,24 +279,15 @@ export function SetupWizard({ appName, accent, initialStatus, onComplete }: Setu
     }
   }
 
-  async function onSaveLocal(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault()
+  async function onStartLocal() {
     try {
       setSubmitting(true)
       setError('')
+      // Coming back to this path reuses the row rather than creating a second.
+      const existing = (await listAIProviders()).find((item) => isBuiltInProvider(item.sdk))
       const sdk: ProviderSDK = 'lemmary_local_ai'
-      const baseURL = localURL.trim()
-      // Coming back with a corrected address updates the row, since a second
-      // create would be refused for its alias.
-      const existing = (await listAIProviders()).find((item) => item.sdk === sdk)
-      if (existing) {
-        await updateAIProvider(existing.id, { base_url: baseURL })
-      } else {
-        await createAIProvider({ sdk, alias: sdkAliasDefault(sdk), base_url: baseURL })
-      }
+      setLocalProvider(existing ?? (await createAIProvider({ sdk, alias: sdkAliasDefault(sdk) })))
       setProviders(await listAIProviders())
-      const next = await refreshStatus()
-      setStep(next.needs_config ? 'models' : 'done')
     } catch (err) {
       setError(err instanceof Error ? err.message : t('setupWizard.saveProvidersFailed'))
     } finally {
@@ -422,7 +416,6 @@ export function SetupWizard({ appName, accent, initialStatus, onComplete }: Setu
 
   const llmProviders = providers.filter((item) => isLLMProvider(item.sdk))
   const keylessDocs = providerDocs(sdk)
-  const localDocs = providerDocs('lemmary_local_ai')
 
   return (
     <div className="flex min-h-screen flex-col bg-paper">
@@ -655,59 +648,40 @@ export function SetupWizard({ appName, accent, initialStatus, onComplete }: Setu
           )}
 
           {step === 'providers' && !signInProvider && form === 'local' && (
-            <form className="flex flex-col gap-4" onSubmit={onSaveLocal}>
-              <p className="text-sm text-ink-muted">{t('setupWizard.localIntro')}</p>
-              <div className="flex flex-col gap-1.5 border-l-2 border-oxblood bg-bright px-3 py-2 text-sm font-medium">
-                {(
-                  [
-                    [LOCAL_AI_RELEASE, '↓', t('setupWizard.localDownload')],
-                    [localDocs.href, '↗', t('setupWizard.localGuide')],
-                  ] as const
-                ).map(([href, arrow, label]) => (
-                  <a
-                    key={href}
-                    href={href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-oxblood underline underline-offset-4 hover:text-ink"
-                  >
-                    <span aria-hidden="true" className="inline-block w-4">
-                      {arrow}
-                    </span>
-                    {label}
-                  </a>
-                ))}
-              </div>
-              <label className={labelClassName}>
-                <span className={labelTextClassName}>{t('providersBlock.baseUrl')}</span>
-                <input
-                  type="url"
-                  required
-                  placeholder="http://<host>:5001/v1"
-                  value={localURL}
-                  onChange={(e) => setLocalURL(e.target.value)}
-                  className={inputClassName}
-                />
-              </label>
-              <p className={fieldHintClassName}>{keylessProviderHint('lemmary_local_ai')}</p>
-              <p className={fieldHintClassName}>{t('setupWizard.localTextModel')}</p>
-              {error && <p className="text-sm text-madder">{error}</p>}
-              <div className="flex flex-col gap-2">
-                <Button type="submit" disabled={submitting}>
-                  {submitting ? t('settingsFeedback.saving') : t('setupWizard.continue')}
-                </Button>
-                <button
-                  type="button"
-                  className="text-left text-xs font-medium text-ink-soft hover:text-ink"
-                  onClick={() => {
-                    setError('')
+            <div className="flex flex-col gap-4">
+              {localProvider ? (
+                <LocalAISetup
+                  provider={localProvider}
+                  manage={false}
+                  otherOCR={null}
+                  // General AI is still missing, which the manual form adds.
+                  onClose={() => {
+                    setLocalProvider(null)
                     setForm('manual')
                   }}
-                >
-                  {t('setupWizard.manual')}
-                </button>
-              </div>
-            </form>
+                />
+              ) : (
+                <>
+                  <p className="text-sm text-ink-muted">{t('setupWizard.localIntro')}</p>
+                  {error && <p className="text-sm text-madder">{error}</p>}
+                  <div className="flex flex-col gap-2">
+                    <Button disabled={submitting} onClick={() => void onStartLocal()}>
+                      {t('setupWizard.localStart')}
+                    </Button>
+                    <button
+                      type="button"
+                      className="text-left text-xs font-medium text-ink-soft hover:text-ink"
+                      onClick={() => {
+                        setError('')
+                        setForm('manual')
+                      }}
+                    >
+                      {t('setupWizard.manual')}
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
           )}
 
           {step === 'providers' && !signInProvider && form === 'manual' && (

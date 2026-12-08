@@ -4,6 +4,7 @@ import {
   createAIProvider,
   defaultCatalog,
   deleteAIProvider,
+  isBuiltInProvider,
   MODEL_CATALOGS,
   requiresAPIKey,
   requiresSignIn,
@@ -19,6 +20,7 @@ import {
 } from '../../lib/api/providers'
 import { docsUrl, t, tNode } from '../../i18n'
 import { ChatGPTSignIn } from '../ChatGPTSignIn'
+import { LocalAIRowProgress, LocalAISetupDialog } from '../LocalAISetup'
 import { ResultNotice } from './SettingsFeedback'
 import { Combobox } from '../Combobox'
 import {
@@ -53,15 +55,32 @@ const catalogOptions = [
   ...MODEL_CATALOGS.map((id) => ({ value: id, label: id })),
 ]
 
+/** The saved OCR and embedding bindings, which say what a built-in row is used for. */
+export type LocalBindings = {
+  ocr_provider_id: string
+  ocr_model: string
+  embedding_provider_id: string
+  embedding_model: string
+}
+
 export function ProvidersBlock({
   providers,
   onChanged,
+  bindings,
+  onBindingsChanged,
 }: {
   providers: AIProvider[]
   /** Re-reads the list after a create, update, delete or sign-in. */
   onChanged: () => void | Promise<unknown>
+  bindings: LocalBindings
+  /** Re-reads the bindings, which the Local AI setup changes on the server. */
+  onBindingsChanged: () => void | Promise<unknown>
 }) {
   const [error, onError] = useState('')
+  // The built-in row whose setup is open, and whether it opened from Manage.
+  const [setup, setSetup] = useState<{ provider: AIProvider; manage: boolean } | null>(null)
+  // Remounts the rows' progress lines when the setup closes mid-download.
+  const [setupClosed, setSetupClosed] = useState(0)
   const [success, onSuccess] = useState('')
   const [draft, setDraft] = useState<ProviderDraft>(emptyDraft())
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -87,13 +106,14 @@ export function ProvidersBlock({
           ...(draft.api_key.trim() ? { api_key: draft.api_key.trim() } : {}),
         })
       } else {
-        await createAIProvider({
+        const created = await createAIProvider({
           sdk: draft.sdk,
           alias: draft.alias.trim() || sdkAliasDefault(draft.sdk),
           base_url: draft.base_url.trim(),
           api_key: draft.api_key.trim(),
           catalog: draft.catalog,
         })
+        if (isBuiltInProvider(created.sdk)) setSetup({ provider: created, manage: false })
       }
       await onChanged()
       setDraft(emptyDraft())
@@ -158,18 +178,20 @@ export function ProvidersBlock({
           onChange={(event) => setDraft((current) => ({ ...current, alias: event.target.value }))}
         />
       </label>
-      <div className={labelClassName}>
-        <label htmlFor={catalogId} className={labelTextClassName}>
-          {t('providersBlock.catalog')}
-        </label>
-        <Combobox
-          id={catalogId}
-          value={draft.catalog}
-          options={catalogOptions}
-          onChange={(next) => setDraft((current) => ({ ...current, catalog: next }))}
-        />
-      </div>
-      {draft.sdk !== 'google_vision' && (
+      {!isBuiltInProvider(draft.sdk) && (
+        <div className={labelClassName}>
+          <label htmlFor={catalogId} className={labelTextClassName}>
+            {t('providersBlock.catalog')}
+          </label>
+          <Combobox
+            id={catalogId}
+            value={draft.catalog}
+            options={catalogOptions}
+            onChange={(next) => setDraft((current) => ({ ...current, catalog: next }))}
+          />
+        </div>
+      )}
+      {draft.sdk !== 'google_vision' && !isBuiltInProvider(draft.sdk) && (
         <label className={`${labelClassName} sm:col-span-2`}>
           <span className={labelTextClassName}>{t('providersBlock.baseUrl')}</span>
           <input
@@ -262,21 +284,35 @@ export function ProvidersBlock({
                   {sdkLabel(item.sdk)}
                   {item.base_url ? ` · ${item.base_url}` : ''}
                   {' · '}
-                  {requiresSignIn(item.sdk)
-                    ? item.signed_in
-                      ? t('providersBlock.signedIn')
-                      : t('providersBlock.notSignedIn')
-                    : requiresAPIKey(item.sdk)
-                      ? item.api_key_set
-                        ? t('providersBlock.keySet')
-                        : t('providersBlock.missingKey')
-                      : t('providersBlock.noKeyNeeded')}
+                  {isBuiltInProvider(item.sdk)
+                    ? localStatus(item, bindings)
+                    : requiresSignIn(item.sdk)
+                      ? item.signed_in
+                        ? t('providersBlock.signedIn')
+                        : t('providersBlock.notSignedIn')
+                      : requiresAPIKey(item.sdk)
+                        ? item.api_key_set
+                          ? t('providersBlock.keySet')
+                          : t('providersBlock.missingKey')
+                        : t('providersBlock.noKeyNeeded')}
                 </p>
+                {isBuiltInProvider(item.sdk) && (
+                  <LocalAIRowProgress key={setupClosed} onFinished={() => void onBindingsChanged()} />
+                )}
                 {/* On the saved row rather than in the add form: the flow needs a
                     provider id to store the token against. */}
                 {requiresSignIn(item.sdk) && <ChatGPTSignIn provider={item} onChange={onChanged} />}
               </div>
               <div className="flex gap-2">
+                {isBuiltInProvider(item.sdk) && (
+                  <Button
+                    variant="secondary"
+                    size="xs"
+                    onClick={() => setSetup({ provider: item, manage: true })}
+                  >
+                    {t('providersBlock.manage')}
+                  </Button>
+                )}
                 <Button
                   variant="secondary"
                   size="xs"
@@ -322,6 +358,39 @@ export function ProvidersBlock({
         form
       )}
       <ResultNotice className="mt-3 empty:mt-0" error={error} success={success} />
+      {setup && (
+        <LocalAISetupDialog
+          provider={setup.provider}
+          manage={setup.manage}
+          otherOCR={otherOCR(providers, bindings, setup.provider.id)}
+          onClose={() => {
+            setSetup(null)
+            setSetupClosed((n) => n + 1)
+            void onBindingsChanged()
+          }}
+        />
+      )}
     </section>
   )
+}
+
+/**
+ * What a built-in row is used for. Bound to nothing reads as needing setup:
+ * a new row whose setup was closed early, and a row the sidecar migration
+ * unbound, both land there.
+ */
+function localStatus(item: AIProvider, bindings: LocalBindings) {
+  const ocr = bindings.ocr_provider_id === item.id ? bindings.ocr_model : ''
+  const embedding = bindings.embedding_provider_id === item.id ? bindings.embedding_model : ''
+  if (!ocr && !embedding) return `${t('providersBlock.builtIn')} · ${t('providersBlock.setupRequired')}`
+  return `${t('providersBlock.builtIn')} · ${t('providersBlock.localJobs', {
+    ocr: ocr || t('providersBlock.localUnused'),
+    embedding: embedding || t('providersBlock.localUnused'),
+  })}`
+}
+
+function otherOCR(providers: AIProvider[], bindings: LocalBindings, id: string) {
+  if (!bindings.ocr_provider_id || bindings.ocr_provider_id === id) return null
+  const bound = providers.find((item) => item.id === bindings.ocr_provider_id)
+  return bound ? { alias: bound.alias } : null
 }

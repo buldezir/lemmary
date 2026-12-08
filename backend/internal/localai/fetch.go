@@ -55,6 +55,8 @@ type Manager struct {
 	mu       sync.Mutex
 	progress map[string]*progress
 	locks    map[string]*sync.Mutex
+
+	llama *supervisor
 }
 
 type progress struct {

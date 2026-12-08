@@ -212,8 +212,6 @@ export const de: Catalog = {
     'Optional. Benennt die OCR-Engine von Docling – rapidocr (Standard, die PP-OCR-Modelle von PaddleOCR), easyocr, tesserocr oder tesseract. Ein unbekannter Name wird stillschweigend ignoriert, prüfen Sie also die Schreibweise.',
   'providers.keylessHint':
     'Läuft auf Ihrem eigenen Host, daher ist kein API-Schlüssel nötig – die Adresse ist die ganze Konfiguration.',
-  'providers.lemmaryLocalAiHint':
-    'Läuft auf einem Mac oder einem Linux-Rechner mit NVIDIA-GPU in Ihrem Netzwerk, daher ist kein API-Schlüssel nötig. Tragen Sie seine Adresse ein, etwa http://<host>:5001/v1.',
   'providers.docsGoogleVision': 'Google-Vision-API-Schlüssel',
   'providers.docsChatgpt': 'ChatGPT-Anmeldung',
   'providers.docsGuidedSetup': 'geführte Einrichtung von KI-Anbietern',
@@ -710,6 +708,98 @@ export const de: Catalog = {
   'providersBlock.deleteFailed': 'Anbieter konnte nicht gelöscht werden',
   'providersBlock.deleteConfirm':
     'Anbieter „{name}“ löschen? Sein API-Schlüssel wird mit gelöscht.',
+  'providers.builtInHint':
+    'Läuft auf der CPU dieses Servers: keine Adresse und kein Schlüssel. Wählen Sie nach dem Speichern, was heruntergeladen wird.',
+  'setupWizard.localStart':
+    'Lemmary Local AI einrichten',
+  'providersBlock.builtIn':
+    'integriert',
+  'providersBlock.setupRequired':
+    'Einrichtung nötig',
+  'providersBlock.manage':
+    'Verwalten',
+  'providersBlock.localJobs':
+    'OCR: {ocr} · Embeddings: {embedding}',
+  'providersBlock.localUnused':
+    'nicht verwendet',
+  'localAi.title':
+    'Lemmary Local AI',
+  'localAi.loading':
+    'Wird geladen…',
+  'localAi.loadFailed':
+    'Der Status von Local AI konnte nicht geladen werden',
+  'localAi.acceptFailed':
+    'Die Lizenz konnte nicht gespeichert werden',
+  'localAi.installFailed':
+    'Der Download konnte nicht gestartet werden',
+  'localAi.licenceTextFailed':
+    'Der Lizenztext konnte hier nicht geladen werden. Sie finden ihn unter huggingface.co/llamaindex/OCRia-nano.',
+  'localAi.intro':
+    'Lemmary Local AI liest und indiziert Ihre Dokumente auf der CPU dieses Servers, sodass sie ihn nie verlassen. Heruntergeladen wird erst, was Sie im nächsten Schritt wählen:',
+  'localAi.introOcr':
+    'OCR-Engine (LiteParse mit Tesseract): {size}',
+  'localAi.introOcria':
+    'Optional ein besseres OCR-Modell (OCRia-nano): {size}',
+  'localAi.introEmbed':
+    'Embedding-Engine (llama.cpp) und EmbeddingGemma-300M: {size}',
+  'localAi.introCpu':
+    'OCR und Indizierung belasten die CPU, solange sie laufen, Embeddings belegen etwa 0,4 GB Arbeitsspeicher. Die Dateien liegen in LOCAL_AI_DIR, außerhalb der Sicherung.',
+  'localAi.introGeneral':
+    'Extraktion, Chat und Recherche brauchen weiterhin ein Sprachmodell: Fügen Sie für die Allgemeine KI einen weiteren Anbieter hinzu.',
+  'localAi.gemmaTitle':
+    'Embeddings: EmbeddingGemma',
+  'localAi.gemmaSummary':
+    'EmbeddingGemma ist ein Modell von Google unter den Gemma-Nutzungsbedingungen. Sie dürfen es für jeden Zweck nutzen, auch kommerziell, solange Sie Googles Richtlinie zu verbotenen Nutzungen einhalten und die Bedingungen an alle weitergeben, mit denen Sie das Modell teilen.',
+  'localAi.gemmaLinks':
+    'Lesen Sie die {terms} und die {policy}.',
+  'localAi.gemmaTerms':
+    'Gemma-Nutzungsbedingungen',
+  'localAi.gemmaPolicy':
+    'Richtlinie zu verbotenen Nutzungen',
+  'localAi.gemmaAccept':
+    'Bedingungen akzeptieren und herunterladen ({size})',
+  'localAi.gemmaSkip':
+    'Embeddings überspringen: nur nach Stichworten suchen',
+  'localAi.ocrTitle':
+    'OCR',
+  'localAi.ocriaSummary':
+    'OCRia-nano liest Scans deutlich besser als Tesseract. Seine Lizenz, die OCRia-nano-1 Model License von LlamaIndex, erlaubt die private Nutzung, Forschung und die Nutzung durch Organisationen mit weniger als 2 Mio. US-Dollar Jahresumsatz und weniger als 2 Mio. US-Dollar eingeworbener Finanzierung. Es darf nie für einen Dienst oder als Teil eines Dienstes genutzt werden, der mit LlamaParse oder LlamaCloud konkurriert.',
+  'localAi.ocriaText':
+    'OCRia-nano-1 Model License',
+  'localAi.ocriaAccept':
+    'Lizenz akzeptieren und OCRia-nano verwenden ({size})',
+  'localAi.useTesseract':
+    'Tesseract verwenden ({size})',
+  'localAi.keepOcr':
+    'OCR bei {name} belassen',
+  'localAi.notices':
+    'Ebenfalls heruntergeladen, unter Open-Source-Lizenzen ohne Zustimmung: LiteParse, Tesseract und seine Sprachdaten (Apache 2.0), llama.cpp und ONNX Runtime (MIT).',
+  'localAi.download':
+    'Herunterladen und einrichten',
+  'localAi.ready':
+    'Bereit',
+  'localAi.failed':
+    'Fehlgeschlagen',
+  'localAi.done':
+    'Fertig. Ihre Auswahl ist jetzt Lemmary Local AI zugewiesen.',
+  'localAi.downloading':
+    'Wird heruntergeladen. Sie können dies schließen: Die Downloads laufen weiter, und jede Aufgabe wird zugewiesen, sobald ihre Dateien geprüft sind.',
+  'localAi.failedHint':
+    'Ein Download ist fehlgeschlagen. Versuchen Sie es erneut oder prüfen Sie, ob dieser Server github.com und huggingface.co erreicht.',
+  'localAi.continueInBackground':
+    'Im Hintergrund fortsetzen',
+  'localAi.rowDownloading':
+    '{done} von {total} heruntergeladen',
+  'localAi.asset.llama':
+    'llama.cpp-Server',
+  'localAi.asset.embeddinggemma':
+    'EmbeddingGemma-300M',
+  'localAi.asset.lit':
+    'LiteParse-OCR-Engine',
+  'localAi.asset.tessdata':
+    'Tesseract-Sprachdaten (Englisch, Deutsch, Russisch)',
+  'localAi.asset.ocria':
+    'OCRia-nano-Modell und ONNX Runtime',
   'providersBlock.title': 'Anbieter',
   'providersBlock.intro':
     'Ein Konto oder Endpunkt, auf dem die Modelle unten laufen. Welcher Anbieter welche Aufgabe übernehmen kann und was er kostet, steht unter {providersLink}; mit der {guidedLink} läuft einer kostenlos.',
@@ -791,16 +881,14 @@ export const de: Catalog = {
   'setupWizard.where': 'Wo die KI läuft',
   'setupWizard.cloud': 'Cloud',
   'setupWizard.cloudHint': 'Gehostete APIs, ein oder zwei Schlüssel',
-  'setupWizard.local': 'Vollständig lokal',
-  'setupWizard.localHint': 'Lemmary Local AI auf Ihrem Mac oder GPU-Server',
+  'setupWizard.local':
+    'Auf diesem Server',
+  'setupWizard.localHint':
+    'OCR und Suche mit Lemmary Local AI',
   'setupWizard.localIntro':
-    'Lemmary Local AI liest, indiziert und extrahiert auf einem Mac oder einem Linux-Rechner mit NVIDIA-GPU in Ihrem Netzwerk, sodass Ihre Dokumente es nie verlassen. Installieren Sie es dort und tragen Sie dann seine Adresse ein.',
-  'setupWizard.localDownload': 'Neueste Version herunterladen',
-  'setupWizard.localGuide': 'Anleitung zu Lemmary Local AI lesen',
-  'setupWizard.localTextModel':
-    'Extraktion, Chat und Suche laufen über das Textmodell der App, schalten Sie es dort also ein. Es ist klein: Für einen stärkeren Chat fügen Sie im nächsten Schritt oder später in den Einstellungen einen gehosteten Anbieter für die Allgemeine KI hinzu.',
+    'Lemmary Local AI liest und indiziert Ihre Dokumente auf der CPU dieses Servers, sodass sie ihn nie verlassen. Extraktion, Chat und Recherche brauchen weiterhin ein Sprachmodell, das Sie als Nächstes hinzufügen.',
   'setupWizard.manualIntro':
-    'Fügen Sie einen Anbieter hinzu. OpenAI, OpenRouter oder Mistral können Extraktion und Chat übernehmen; Google Vision oder Mistral OCR übernehmen OCR, und ein einzelner Mistral-Anbieter deckt beides ab. Lemmary Local AI übernimmt OCR, Embeddings und Extraktion auf Ihrem eigenen Mac oder Linux-Rechner mit GPU, ohne API-Schlüssel. Ein ChatGPT-Abo deckt Extraktion, Chat und OCR über den Platz ab, den Sie bereits bezahlen, ganz ohne API-Schlüssel — Sie melden sich stattdessen mit einem Code an.',
+    'Fügen Sie einen Anbieter hinzu. OpenAI, OpenRouter oder Mistral können Extraktion und Chat übernehmen; Google Vision oder Mistral OCR übernehmen OCR, und ein einzelner Mistral-Anbieter deckt beides ab. Lemmary Local AI übernimmt OCR und Embeddings auf diesem Server, ohne API-Schlüssel. Ein ChatGPT-Abo deckt Extraktion, Chat und OCR über den Platz ab, den Sie bereits bezahlen, ganz ohne API-Schlüssel — Sie melden sich stattdessen mit einem Code an.',
   'setupWizard.manualNoAccount':
     'Noch kein Anbieterkonto? {link} — ein kostenloser Mistral-Schlüssel für OCR, Opencode Go für das Sprachmodell.',
   'setupWizard.backToGuided': 'Zurück zur geführten Einrichtung',
