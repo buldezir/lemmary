@@ -715,7 +715,7 @@ export const de: Catalog = {
   'setupWizard.localNext':
     'Weiter: Sprachmodell hinzufügen',
   'setupWizard.localLlmIntro':
-    'Lemmary Local AI liest und indiziert Ihre Dokumente jetzt, hat aber kein Sprachmodell. Das brauchen nur drei Dinge: das Extrahieren von Titel, Datum, Korrespondent und Tags, „KI fragen“ und Deep Research. Wählen Sie einen Anbieter dafür.',
+    'Lemmary Engine liest und indiziert Ihre Dokumente jetzt, hat aber kein Sprachmodell. Das brauchen nur drei Dinge: das Extrahieren von Titel, Datum, Korrespondent und Tags, „KI fragen“ und Deep Research. Wählen Sie einen Anbieter dafür.',
   'setupWizard.localLlmSelfHosted':
     'So belassen, um OpenAI zu nutzen. Damit alles auf Ihrer eigenen Hardware bleibt, tragen Sie die OpenAI-kompatible Adresse eines eigenen Modellservers ein, etwa Ollama (http://<host>:11434/v1), llama.cpp oder vLLM; prüft er keinen Schlüssel, funktioniert jeder.',
   'setupWizard.localLlmSelfHostedChoose':
@@ -723,13 +723,13 @@ export const de: Catalog = {
   'setupWizard.localModelsIntro':
     'OCR und Suche sind auf diesem Server eingerichtet. Wählen Sie das Modell für die Allgemeine KI: Extraktion, „KI fragen“ und Deep Research.',
   'setupWizard.localOcrSummary':
-    'OCR: Lemmary Local AI, {model}',
+    'OCR: Lemmary Engine, {model}',
   'setupWizard.localEmbedSummary':
-    'Embeddings: Lemmary Local AI, {model}',
+    'Embeddings: Lemmary Engine, {model}',
   'setupWizard.localEmbedOff':
     'Embeddings: aus, die Suche findet Dokumente also über Stichworte. Später über „Verwalten“ unter Admin → KI hinzufügen.',
   'setupWizard.localStart':
-    'Lemmary Local AI einrichten',
+    'Lemmary Engine einrichten',
   'providersBlock.builtIn':
     'integriert',
   'providersBlock.setupRequired':
@@ -741,11 +741,11 @@ export const de: Catalog = {
   'providersBlock.localUnused':
     'nicht verwendet',
   'localAi.title':
-    'Lemmary Local AI',
+    'Lemmary Engine',
   'localAi.loading':
     'Wird geladen…',
   'localAi.loadFailed':
-    'Der Status von Local AI konnte nicht geladen werden',
+    'Der Status der Lemmary Engine konnte nicht geladen werden',
   'localAi.acceptFailed':
     'Die Lizenz konnte nicht gespeichert werden',
   'localAi.installFailed':
@@ -753,7 +753,7 @@ export const de: Catalog = {
   'localAi.licenceTextFailed':
     'Der Lizenztext konnte hier nicht geladen werden. Sie finden ihn unter huggingface.co/llamaindex/OCRia-nano.',
   'localAi.intro':
-    'Lemmary Local AI liest und indiziert Ihre Dokumente auf der CPU dieses Servers, sodass sie ihn nie verlassen. Heruntergeladen wird erst, was Sie im nächsten Schritt wählen:',
+    'Lemmary Engine liest und indiziert Ihre Dokumente auf der CPU dieses Servers, sodass sie ihn nie verlassen. Heruntergeladen wird erst, was Sie im nächsten Schritt wählen:',
   'localAi.introOcr':
     'OCR-Engine (LiteParse mit Tesseract): {size}',
   'localAi.introOcria':
@@ -818,7 +818,7 @@ export const de: Catalog = {
   'localAi.failed':
     'Fehlgeschlagen',
   'localAi.done':
-    'Fertig. Ihre Auswahl ist jetzt Lemmary Local AI zugewiesen.',
+    'Fertig. Ihre Auswahl ist jetzt der Lemmary Engine zugewiesen.',
   'localAi.downloading':
     'Wird heruntergeladen. Sie können dies schließen: Die Downloads laufen weiter, und jede Aufgabe wird zugewiesen, sobald ihre Dateien geprüft sind.',
   'localAi.failedHint':
@@ -921,11 +921,11 @@ export const de: Catalog = {
   'setupWizard.local':
     'Auf diesem Server',
   'setupWizard.localHint':
-    'OCR und Suche mit Lemmary Local AI',
+    'OCR und Suche mit Lemmary Engine',
   'setupWizard.localIntro':
-    'Lemmary Local AI liest und indiziert Ihre Dokumente auf der CPU dieses Servers, sodass sie ihn nie verlassen. Extraktion, Chat und Recherche brauchen weiterhin ein Sprachmodell, das Sie als Nächstes hinzufügen.',
+    'Lemmary Engine liest und indiziert Ihre Dokumente auf der CPU dieses Servers, sodass sie ihn nie verlassen. Extraktion, Chat und Recherche brauchen weiterhin ein Sprachmodell, das Sie als Nächstes hinzufügen.',
   'setupWizard.manualIntro':
-    'Fügen Sie einen Anbieter hinzu. OpenAI, OpenRouter oder Mistral können Extraktion und Chat übernehmen; Google Vision oder Mistral OCR übernehmen OCR, und ein einzelner Mistral-Anbieter deckt beides ab. Lemmary Local AI übernimmt OCR und Embeddings auf diesem Server, ohne API-Schlüssel. Ein ChatGPT-Abo deckt Extraktion, Chat und OCR über den Platz ab, den Sie bereits bezahlen, ganz ohne API-Schlüssel — Sie melden sich stattdessen mit einem Code an.',
+    'Fügen Sie einen Anbieter hinzu. OpenAI, OpenRouter oder Mistral können Extraktion und Chat übernehmen; Google Vision oder Mistral OCR übernehmen OCR, und ein einzelner Mistral-Anbieter deckt beides ab. Lemmary Engine übernimmt OCR und Embeddings auf diesem Server, ohne API-Schlüssel. Ein ChatGPT-Abo deckt Extraktion, Chat und OCR über den Platz ab, den Sie bereits bezahlen, ganz ohne API-Schlüssel — Sie melden sich stattdessen mit einem Code an.',
   'setupWizard.manualNoAccount':
     'Noch kein Anbieterkonto? {link} — ein kostenloser Mistral-Schlüssel für OCR, Opencode Go für das Sprachmodell.',
   'setupWizard.backToGuided': 'Zurück zur geführten Einrichtung',

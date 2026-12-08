@@ -63,6 +63,9 @@ func TestLemmaryLocalAISidecarRowBecomesBuiltIn(t *testing.T) {
 	if row.GetString("base_url") != "" || row.GetString("api_key") != "" {
 		t.Fatalf("address or key kept: %q %q", row.GetString("base_url"), row.GetString("api_key"))
 	}
+	if got := row.GetString("alias"); got != "Lemmary Engine" {
+		t.Fatalf("alias = %q, want the sidecar's default renamed", got)
+	}
 	settings, _ = app.FindRecordById(config.CollectionName, config.SingletonID)
 	for field, want := range map[string]any{
 		"extract_provider_id": "", "extract_model": "",

@@ -218,7 +218,7 @@ eine Vektorsuche auf einer kleinen Maschine den Rest des Servers ausbremst.
 
 Standardmäßig sind OCR, Embeddings und Extraktion gehostete APIs, was bedeutet,
 dass jeder Scan zu jemand anderem hochgeladen wird.
-[Lemmary Local AI](/de/local_ai) führt OCR und Embeddings stattdessen auf der
+[Lemmary Engine](/de/local_ai) führt OCR und Embeddings stattdessen auf der
 eigenen CPU des Servers aus, als integrierter Anbieter ohne API-Schlüssel; seine
 Engines und Modelle (etwa 0,45 GB, nach `LOCAL_AI_DIR`, das `docker-compose.yml`
 auf einem Volume hält) lädt er herunter, sobald Sie ihre Lizenzen akzeptieren.

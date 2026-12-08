@@ -90,7 +90,7 @@ func NewRuntime(env AIEnv) *Runtime {
 	}
 }
 
-// LocalAI is the built-in Lemmary Local AI provider's manager.
+// LocalAI is the built-in Lemmary Engine provider's manager.
 func (r *Runtime) LocalAI() *localai.Manager { return r.localAI }
 
 // ModelCatalog answers how large a model's context window is, for the code that

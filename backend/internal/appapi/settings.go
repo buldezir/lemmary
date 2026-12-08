@@ -409,7 +409,7 @@ func checkBuiltInInstalled(app core.App, record *core.Record, local *localai.Man
 		}
 		model := strings.TrimSpace(record.GetString(b.model))
 		if !local.Ready(b.job, model) {
-			return errInvalid("%s is not installed; set it up with Manage on the Lemmary Local AI provider first", model)
+			return errInvalid("%s is not installed; set it up with Manage on the Lemmary Engine provider first", model)
 		}
 	}
 	return nil

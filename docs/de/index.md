@@ -18,7 +18,7 @@ Anleitungen zur Einrichtung und zum Betrieb von Lemmary.
 - [KI-Anbieter und Modelle](/de/ai_providers) — einen Anbieter wählen, die Schlüssel vorbelegen, die Modelle zuweisen
 - [Paperless-ngx-API-Kompatibilität](/de/paperless_ngx) — Drittanbieter-Clients anbinden, eine bestehende Bibliothek migrieren
 - [Scannen mit einem Netzwerkscanner](/de/scanning) — über eSCL/AirScan scannen, und wie die LAN-Suche das Gerät findet
-- [Lemmary Local AI](/de/local_ai) — OCR und Embeddings auf der eigenen CPU des Servers, heruntergeladen, sobald Sie ihre Lizenzen akzeptieren
+- [Lemmary Engine](/de/local_ai) — OCR und Embeddings auf der eigenen CPU des Servers, heruntergeladen, sobald Sie ihre Lizenzen akzeptieren
 - [Google-Vision-API-Schlüssel](/de/google_vision) — einen Cloud-Vision-API-Schlüssel für OCR beschaffen
 - [Anmeldung mit ChatGPT](/de/chatgpt_login) — Chat, Extraktion und Deep Research mit einem ChatGPT-Abonnement statt mit einem nutzungsbasiert abgerechneten Schlüssel betreiben
 - [Anmeldung per OAuth2 / SSO](/de/oauth) — die Anmeldung über einen Anbieter auf dem Anmeldebildschirm der App aktivieren

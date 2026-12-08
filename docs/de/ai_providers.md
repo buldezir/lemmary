@@ -23,7 +23,7 @@ damit eine frische Instanz sofort einsatzbereit startet.
 | **Local OCR** — `docling` | ❌ | ✅ **auf Ihrem eigenen Host** | ❌ | ❌ |
 | **Local Embeddings** — `local` | ❌ | ❌ | ✅ **auf Ihrer eigenen Hardware** | ❌ |
 | **Tavily** — `tavily` | ❌ | ❌ | ❌ | ✅ **das einzige SDK, das das kann** |
-| **Lemmary Local AI** — `lemmary_local_ai` | ❌ | ✅ **integriert**: Tesseract oder OCRia-nano | ✅ **integriert**: EmbeddingGemma | ❌ |
+| **Lemmary Engine** — `lemmary_local_ai` | ❌ | ✅ **integriert**: Tesseract oder OCRia-nano | ✅ **integriert**: EmbeddingGemma | ❌ |
 
 Die fett gedruckten Namen sind das, was die Admin-Seite anzeigt. Die kürzeren
 Code-Werte bleiben die Werte, die von `OCR_SDK`, `AI_EMBEDDING_SDK` und `WEB_SEARCH_SDK`
@@ -113,15 +113,15 @@ Die Alternativen verdienen eine Erwähnung:
   [Text-Embeddings-Inference](https://github.com/huggingface/text-embeddings-inference)-Server,
   den Sie selbst betreiben. Wie Local OCR benötigt es keinen API-Schlüssel: Die
   Basis-URL ist die gesamte Konfiguration. Sein SDK-Wert ist `local`.
-- **Lemmary Local AI** – OCR und Embeddings, in Lemmary integriert, auf der
+- **Lemmary Engine** – OCR und Embeddings, in Lemmary integriert, auf der
   eigenen CPU des Servers, ohne Adresse und ohne API-Schlüssel. Seine Engines und
   Modelle werden heruntergeladen, sobald ein Admin den Anbieter hinzufügt und ihre
   Lizenzen akzeptiert; deshalb wird er über Admin eingerichtet und in `.env`
   abgelehnt. Er hat kein Sprachmodell. Sein SDK-Wert ist `lemmary_local_ai`.
-  Siehe [Lemmary Local AI](/de/local_ai).
+  Siehe [Lemmary Engine](/de/local_ai).
 
 Für eine Installation, bei der kein Dokument den Server verlässt, verwenden Sie
-Lemmary Local AI für OCR und Embeddings und für die Allgemeine KI ein Sprachmodell,
+Lemmary Engine für OCR und Embeddings und für die Allgemeine KI ein Sprachmodell,
 das Sie selbst hinter einer OpenAI-kompatiblen `AI_BASE_URL` betreiben.
 
 Ohne einen Sprachmodell-Anbieter geben KI-Extraktion, Chat mit Dokumenten und Deep
@@ -137,7 +137,7 @@ Einrichtungsassistent fragt danach.
 
 | Variable | Standard | Beschreibung |
 | --- | --- | --- |
-| `AI_SDK` | `openai` | Das SDK des Sprachmodells: `opencode`, `openai`, `anthropic`, `openrouter` oder `mistral`. `google_vision`, `docling` (Local OCR), `local` (Local Embeddings) und `lemmary_local_ai` (Lemmary Local AI) werden abgelehnt – keines davon kann Extraktion übernehmen. `chatgpt` ebenfalls: Es hat keinen Schlüssel, der sich aus der Umgebung vorbelegen ließe. |
+| `AI_SDK` | `openai` | Das SDK des Sprachmodells: `opencode`, `openai`, `anthropic`, `openrouter` oder `mistral`. `google_vision`, `docling` (Local OCR), `local` (Local Embeddings) und `lemmary_local_ai` (Lemmary Engine) werden abgelehnt – keines davon kann Extraktion übernehmen. `chatgpt` ebenfalls: Es hat keinen Schlüssel, der sich aus der Umgebung vorbelegen ließe. |
 | `AI_API_KEY` | leer | Sein Zugangsschlüssel. **Ein Schlüssel ist meist die gesamte Konfiguration**: Damit und mit nichts anderem legt die App einen Anbieter an und leitet Extraktion, Chat, Deep Research *und* OCR dorthin. |
 | `AI_MODEL` | `gpt-6-luna` | Das Modell für **Allgemeine KI**: Extraktion, KI fragen, KI-gestützte Suche und das massenhafte Lesen von Dokumenten durch Deep Research. Achten Sie darauf, dass es die unter **Admin** festgelegte Ergebnissprache unterstützt. |
 | `AI_BASE_URL` | der eigene Endpunkt des SDKs | Eine OpenAI-kompatible Basis-URL, für ein Gateway oder einen selbst gehosteten Endpunkt. Lassen Sie sie für `opencode` ungesetzt, dessen eigener Endpunkt `https://opencode.ai/zen/go/v1` ist. |
@@ -227,7 +227,7 @@ Werden beim ersten Start in `app_settings` geschrieben und danach über
 
 | Variable | Standard | Beschreibung |
 | --- | --- | --- |
-| `OCR_TIMEOUT_SEC` | `90` | Timeout für OCR-Anfragen. Zu niedrig für ein langes Dokument auf einer lokalen OCR-Engine, die Sekunden pro Seite braucht; siehe [Lemmary Local AI](/de/local_ai#speed-and-resources) |
+| `OCR_TIMEOUT_SEC` | `90` | Timeout für OCR-Anfragen. Zu niedrig für ein langes Dokument auf einer lokalen OCR-Engine, die Sekunden pro Seite braucht; siehe [Lemmary Engine](/de/local_ai#speed-and-resources) |
 | `AI_TIMEOUT_SEC` | `90` | Timeout für Sprachmodell-Anfragen: Extraktion, KI fragen, Suche, Recherche und Teilungserkennung |
 | `WORKER_TIMEOUT_SEC` | `300` | Verarbeitungs-Timeout pro Auftrag |
 | `WORKER_MAX_RETRIES` | `0` | Maximale Anzahl von Wiederholungsversuchen pro Schritt, bevor ein Auftrag fehlschlägt |
@@ -412,7 +412,7 @@ warten. Ein Anbieterfehler ist ein weicher Fehler: Das Dokument behält seinen T
 Metadaten und seinen Platz in der Stichwortsuche und wird später mit einem Backoff erneut
 versucht.
 
-Um das Modell auf dem Server selbst zu betreiben, siehe [Lemmary Local AI](/de/local_ai).
+Um das Modell auf dem Server selbst zu betreiben, siehe [Lemmary Engine](/de/local_ai).
 
 ## OCR, nach Anbieter {#ocr-per-provider}
 

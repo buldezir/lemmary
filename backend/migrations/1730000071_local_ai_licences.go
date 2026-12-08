@@ -11,7 +11,7 @@ import (
 )
 
 // local_ai_licences records which model licences an admin accepted for the
-// built-in Local AI provider. No API rules: only the app's own handlers read
+// built-in Lemmary Engine provider. No API rules: only the app's own handlers read
 // and write it.
 func init() {
 	m.Register(createLocalAILicences, func(app core.App) error {

@@ -23,7 +23,7 @@ to use.
 | **Local OCR** — `docling` | ❌ | ✅ **on your own host** | ❌ | ❌ |
 | **Local Embeddings** — `local` | ❌ | ❌ | ✅ **on your own hardware** | ❌ |
 | **Tavily** — `tavily` | ❌ | ❌ | ❌ | ✅ **the only SDK that does** |
-| **Lemmary Local AI** — `lemmary_local_ai` | ❌ | ✅ **built in**: Tesseract or OCRia-nano | ✅ **built in**: EmbeddingGemma | ❌ |
+| **Lemmary Engine** — `lemmary_local_ai` | ❌ | ✅ **built in**: Tesseract or OCRia-nano | ✅ **built in**: EmbeddingGemma | ❌ |
 
 The names in bold are what Admin shows. The shorter code values remain the
 values used by `OCR_SDK`, `AI_EMBEDDING_SDK` and `WEB_SEARCH_SDK`.
@@ -105,13 +105,13 @@ The alternatives are worth naming:
   [Text Embeddings Inference](https://github.com/huggingface/text-embeddings-inference)
   server you run yourself. Like Local OCR it takes no API key: the base URL is
   the whole configuration. Its SDK value is `local`.
-- **Lemmary Local AI** — OCR and embeddings built into Lemmary, on the server's
+- **Lemmary Engine** — OCR and embeddings built into Lemmary, on the server's
   own CPU, with no address and no API key. Its engines and models are downloaded
   once an admin adds the provider and accepts their licences, which is why it is
   set up from Admin and refused in `.env`. It has no language model. Its SDK
-  value is `lemmary_local_ai`. See [Lemmary Local AI](/local_ai).
+  value is `lemmary_local_ai`. See [Lemmary Engine](/local_ai).
 
-For an install where no document leaves the server, use Lemmary Local AI for OCR
+For an install where no document leaves the server, use Lemmary Engine for OCR
 and embeddings, and a language model you run yourself behind an
 OpenAI-compatible `AI_BASE_URL` for General AI.
 
@@ -128,7 +128,7 @@ asks for it.
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `AI_SDK` | `openai` | The language model's SDK: `opencode`, `openai`, `anthropic`, `openrouter`, or `mistral`. `google_vision`, `docling` (Local OCR), `local` (Local Embeddings) and `lemmary_local_ai` (Lemmary Local AI) are refused — none of them can serve extraction. `chatgpt` too: it has no key to seed from the environment. |
+| `AI_SDK` | `openai` | The language model's SDK: `opencode`, `openai`, `anthropic`, `openrouter`, or `mistral`. `google_vision`, `docling` (Local OCR), `local` (Local Embeddings) and `lemmary_local_ai` (Lemmary Engine) are refused — none of them can serve extraction. `chatgpt` too: it has no key to seed from the environment. |
 | `AI_API_KEY` | empty | Its credential. **One key is usually the whole configuration**: with this and nothing else the app creates one provider and routes extraction, chat, Deep Research *and* OCR to it. |
 | `AI_MODEL` | `gpt-6-luna` | The **General AI** model: extraction, Ask AI, AI assisted search, and Deep Research's bulk document reads. Be sure it supports the result language set in **Admin**. |
 | `AI_BASE_URL` | the SDK's own endpoint | An OpenAI-compatible base URL, for a gateway or a self-hosted endpoint. Leave it unset for `opencode`, whose own endpoint is `https://opencode.ai/zen/go/v1`. |
@@ -215,7 +215,7 @@ afterwards.
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `OCR_TIMEOUT_SEC` | `90` | OCR request timeout. Too low for a long document on a local OCR engine, which needs seconds a page; see [Lemmary Local AI](/local_ai#speed-and-resources) |
+| `OCR_TIMEOUT_SEC` | `90` | OCR request timeout. Too low for a long document on a local OCR engine, which needs seconds a page; see [Lemmary Engine](/local_ai#speed-and-resources) |
 | `AI_TIMEOUT_SEC` | `90` | Language-model request timeout: extraction, Ask AI, search, research and split detection |
 | `WORKER_TIMEOUT_SEC` | `300` | Per-job processing timeout |
 | `WORKER_MAX_RETRIES` | `0` | Max step retry attempts before a job fails |
@@ -391,7 +391,7 @@ backlog on demand rather than waiting a tick a minute. A provider failure is
 soft: the document keeps its text, its metadata and its place in keyword search,
 and is retried later with a backoff.
 
-To run the model on the server itself, see [Lemmary Local AI](/local_ai).
+To run the model on the server itself, see [Lemmary Engine](/local_ai).
 
 ## OCR, per provider
 

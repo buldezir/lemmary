@@ -249,7 +249,7 @@ and so every containerised install. Now it refuses to start and says what to do.
   model would be free. Size the tmpfs in `docker-compose.encrypted.yml`
   accordingly before turning `AI_EMBEDDING_MODEL` on, and see
   [AI providers](/ai_providers#what-embeddings-cost).
-- [Lemmary Local AI](/local_ai) keeps its downloaded engines and weights in
+- [Lemmary Engine](/local_ai) keeps its downloaded engines and weights in
   `LOCAL_AI_DIR`, outside the vault: they are public files, not your data. Its
   embedding server runs inside the `app` container, so its 0.4 GB count against
   `mem_limit`, and its 768 dimensions cost the vault half of a hosted model's

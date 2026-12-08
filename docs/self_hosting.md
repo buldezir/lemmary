@@ -200,10 +200,10 @@ OpenMP each start a thread per core by default, inside a process that is already
 serving requests concurrently, and one thread apiece keeps a vector search from
 stalling the rest of the server on a small machine.
 
-## Local AI
+## Lemmary Engine
 
 By default OCR, embeddings and extraction are hosted APIs, which means every
-scan is uploaded to somebody else. [Lemmary Local AI](/local_ai) runs OCR and
+scan is uploaded to somebody else. [Lemmary Engine](/local_ai) runs OCR and
 embeddings on the server's own CPU instead, as a built-in provider with no API
 key; it downloads its engines and models (about 0.45 GB, into `LOCAL_AI_DIR`,
 which `docker-compose.yml` keeps on a volume) once you accept their licences.

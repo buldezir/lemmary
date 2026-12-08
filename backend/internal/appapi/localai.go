@@ -105,11 +105,11 @@ func handlePostLocalAIInstall(app core.App, m *localai.Manager) func(*core.Reque
 		}
 		p, err := aiprovider.FindByID(app, req.ProviderID)
 		if err != nil || p == nil || p.SDK != aiprovider.SDKLemmaryLocalAI {
-			return writeError(e, http.StatusBadRequest, "Choose a Lemmary Local AI provider.")
+			return writeError(e, http.StatusBadRequest, "Choose a Lemmary Engine provider.")
 		}
 		model, ok := localai.FindModel(req.Job, strings.TrimSpace(req.Model))
 		if !ok {
-			return writeError(e, http.StatusBadRequest, "Unknown Local AI model.")
+			return writeError(e, http.StatusBadRequest, "Unknown Lemmary Engine model.")
 		}
 		for _, l := range model.Licences() {
 			accepted, err := localai.Accepted(app, l)

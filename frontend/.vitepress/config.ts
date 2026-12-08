@@ -69,7 +69,7 @@ const guides: Array<[string, Label]> = [
   ['mcp', { en: 'MCP for agents', de: 'MCP für Agenten', ru: 'MCP для агентов' }],
   ['rules', { en: 'Rules and webhooks', de: 'Regeln und Webhooks', ru: 'Правила и вебхуки' }],
   ['scanning', { en: 'Scanning', de: 'Scannen', ru: 'Сканирование' }],
-  ['local_ai', { en: 'Lemmary Local AI', de: 'Lemmary Local AI', ru: 'Lemmary Local AI' }],
+  ['local_ai', { en: 'Lemmary Engine', de: 'Lemmary Engine', ru: 'Lemmary Engine' }],
   ['google_vision', { en: 'Google Vision', de: 'Google Vision', ru: 'Google Vision' }],
   ['chatgpt_login', { en: 'ChatGPT sign-in', de: 'ChatGPT-Anmeldung', ru: 'Вход через ChatGPT' }],
   ['oauth', { en: 'OAuth2', de: 'OAuth2', ru: 'OAuth2' }],

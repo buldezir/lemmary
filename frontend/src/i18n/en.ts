@@ -682,7 +682,7 @@ export const en = {
   'setupWizard.localNext':
     'Next: add a language model',
   'setupWizard.localLlmIntro':
-    'Lemmary Local AI now reads and indexes your documents, but it has no language model. That is needed for three things only: extracting the title, date, correspondent and tags, Ask AI, and Deep Research. Choose a provider for it.',
+    'Lemmary Engine now reads and indexes your documents, but it has no language model. That is needed for three things only: extracting the title, date, correspondent and tags, Ask AI, and Deep Research. Choose a provider for it.',
   'setupWizard.localLlmSelfHosted':
     'Keep this to use OpenAI. To keep everything on your own hardware, enter the OpenAI-compatible address of a model server you run, such as Ollama (http://<host>:11434/v1), llama.cpp or vLLM; any key works if it checks none.',
   'setupWizard.localLlmSelfHostedChoose':
@@ -690,13 +690,13 @@ export const en = {
   'setupWizard.localModelsIntro':
     'OCR and search are set up on this server. Choose the model for General AI: extraction, Ask AI and Deep Research.',
   'setupWizard.localOcrSummary':
-    'OCR: Lemmary Local AI, {model}',
+    'OCR: Lemmary Engine, {model}',
   'setupWizard.localEmbedSummary':
-    'Embeddings: Lemmary Local AI, {model}',
+    'Embeddings: Lemmary Engine, {model}',
   'setupWizard.localEmbedOff':
     'Embeddings: off, so search finds documents by keyword. Add them later with Manage in Admin → AI.',
   'setupWizard.localStart':
-    'Set up Lemmary Local AI',
+    'Set up Lemmary Engine',
   'providersBlock.builtIn':
     'built in',
   'providersBlock.setupRequired':
@@ -708,11 +708,11 @@ export const en = {
   'providersBlock.localUnused':
     'not used',
   'localAi.title':
-    'Lemmary Local AI',
+    'Lemmary Engine',
   'localAi.loading':
     'Loading…',
   'localAi.loadFailed':
-    'Failed to load the Local AI status',
+    'Failed to load the Lemmary Engine status',
   'localAi.acceptFailed':
     'Failed to record the licence',
   'localAi.installFailed':
@@ -720,7 +720,7 @@ export const en = {
   'localAi.licenceTextFailed':
     'The licence text could not be loaded here. Read it at huggingface.co/llamaindex/OCRia-nano.',
   'localAi.intro':
-    'Lemmary Local AI reads and indexes your documents on this server’s CPU, so they never leave it. Nothing is downloaded until you choose on the next step:',
+    'Lemmary Engine reads and indexes your documents on this server’s CPU, so they never leave it. Nothing is downloaded until you choose on the next step:',
   'localAi.introOcr':
     'OCR engine (LiteParse with Tesseract): {size}',
   'localAi.introOcria':
@@ -785,7 +785,7 @@ export const en = {
   'localAi.failed':
     'Failed',
   'localAi.done':
-    'Done. What you chose is now bound to Lemmary Local AI.',
+    'Done. What you chose is now bound to Lemmary Engine.',
   'localAi.downloading':
     'Downloading. You can close this: the downloads continue, and each job is bound once its files are verified.',
   'localAi.failedHint':
@@ -887,11 +887,11 @@ export const en = {
   'setupWizard.local':
     'On this server',
   'setupWizard.localHint':
-    'OCR and search with Lemmary Local AI',
+    'OCR and search with Lemmary Engine',
   'setupWizard.localIntro':
-    'Lemmary Local AI reads and indexes your documents on this server’s CPU, so they never leave it. Extraction, chat and research still need a language model, which you add next.',
+    'Lemmary Engine reads and indexes your documents on this server’s CPU, so they never leave it. Extraction, chat and research still need a language model, which you add next.',
   'setupWizard.manualIntro':
-    'Add a provider. OpenAI, OpenRouter, or Mistral can run extraction and chat; Google Vision or Mistral OCR can run OCR, and one Mistral provider covers both. Lemmary Local AI runs OCR and embeddings on this server, with no API key. A ChatGPT subscription covers extraction, chat and OCR on the seat you already pay for, with no API key at all — you sign in with a code instead.',
+    'Add a provider. OpenAI, OpenRouter, or Mistral can run extraction and chat; Google Vision or Mistral OCR can run OCR, and one Mistral provider covers both. Lemmary Engine runs OCR and embeddings on this server, with no API key. A ChatGPT subscription covers extraction, chat and OCR on the seat you already pay for, with no API key at all — you sign in with a code instead.',
   'setupWizard.manualNoAccount':
     'No provider account yet? {link} — a free Mistral key for OCR, Opencode Go for the language model.',
   'setupWizard.backToGuided': 'Back to the guided setup',

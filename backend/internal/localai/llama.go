@@ -25,7 +25,7 @@ import (
 // ErrNotInstalled is what a job bound to a model whose files are missing gets:
 // the volume was not kept, or someone deleted them. Nothing is downloaded from
 // here; the admin reinstalls from the provider row.
-var ErrNotInstalled = i18n.Errorf("Lemmary Local AI is not set up for this. Open Admin → AI → Providers and choose Manage on it.")
+var ErrNotInstalled = i18n.Errorf("Lemmary Engine is not set up for this. Open Admin → AI → Providers and choose Manage on it.")
 
 // EmbeddingsBaseURL is what the embedding client is built with. Its transport
 // replaces the host with the running llama-server's on every request.

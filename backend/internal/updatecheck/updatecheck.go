@@ -93,7 +93,7 @@ func checkFor(version, revision string) func(context.Context) (Status, error) {
 
 // checkRelease takes the highest version among the published releases rather
 // than GitHub's "latest": the repository also publishes runtime-* prereleases
-// (binaries the built-in Local AI downloads), and one marked latest by mistake
+// (binaries the built-in Lemmary Engine downloads), and one marked latest by mistake
 // must not hide, or pose as, a Lemmary release.
 func checkRelease(ctx context.Context, running string) (Status, error) {
 	var rels []struct {

@@ -12,11 +12,13 @@ import (
 	"lemmary/backend/internal/aiprovider"
 )
 
-// Lemmary Local AI changed from a sidecar at an address to a provider built
-// into the app (internal/localai). A row from before points at a sidecar that is
-// being retired, with models the built-in provider does not have, so:
+// The lemmary_local_ai SDK changed from Lemmary Local AI, a sidecar app at an
+// address, to Lemmary Engine, built into the app (internal/localai). A row from
+// before points at a sidecar that is being retired, with models the built-in
+// provider does not have, so:
 //
-//   - its address and key go;
+//   - its address and key go, and the sidecar's default alias becomes the new
+//     name;
 //   - language-model bindings to it go: it no longer chats;
 //   - an embedding binding to another model (BAAI/bge-m3) goes, so search falls
 //     back to keywords with no data lost, and the archive re-embeds once the
@@ -40,6 +42,9 @@ func convertLemmaryLocalAI(app core.App) error {
 	for _, row := range rows {
 		row.Set("base_url", "")
 		row.Set("api_key", "")
+		if row.GetString("alias") == "Lemmary Local AI" && !aliasTaken(app, aiprovider.DefaultAlias(aiprovider.SDKLemmaryLocalAI)) {
+			row.Set("alias", aiprovider.DefaultAlias(aiprovider.SDKLemmaryLocalAI))
+		}
 		if err := app.Save(row); err != nil {
 			return err
 		}
@@ -51,6 +56,11 @@ func convertLemmaryLocalAI(app core.App) error {
 		return nil
 	}
 	return app.Save(settings)
+}
+
+func aliasTaken(app core.App, alias string) bool {
+	_, err := app.FindFirstRecordByFilter(aiprovider.CollectionName, "alias = {:alias}", dbx.Params{"alias": alias})
+	return err == nil
 }
 
 func unbindRetiredLocalAI(settings *core.Record, id string) {

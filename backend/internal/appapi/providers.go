@@ -173,7 +173,7 @@ func handleCreateProvider(app core.App, rt *config.Runtime) func(*core.RequestEv
 // missingProviderField is the 400 message for what an SDK cannot run without,
 // or empty. A local provider carries an address where a hosted one carries a
 // credential, with no public endpoint to fall back on. NormalizeBaseURL fills in
-// the compose default for the sidecars; Lemmary Local AI has none to fill in.
+// the compose default for the sidecars.
 func missingProviderField(sdk, apiKey, baseURL string) string {
 	if apiKey == "" && aiprovider.RequiresAPIKey(sdk) {
 		return "api_key is required."

@@ -1,4 +1,4 @@
-// Package localai is the built-in Local AI provider: OCR through LiteParse's
+// Package localai is the built-in Lemmary Engine provider: OCR through LiteParse's
 // `lit` and embeddings through llama.cpp's `llama-server`, CPU only. Nothing of
 // it ships in the image. The binaries, weights and language data are downloaded
 // on demand into LOCAL_AI_DIR, checked against the sha256 pinned in

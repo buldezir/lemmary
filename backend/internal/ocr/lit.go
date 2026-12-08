@@ -13,7 +13,7 @@ import (
 )
 
 // LitProvider reads a document with LiteParse, installed by the built-in
-// Lemmary Local AI provider. LiteParse takes a PDF's text layer where there is
+// Lemmary Engine provider. LiteParse takes a PDF's text layer where there is
 // one and runs OCR only on the pages without.
 type LitProvider struct {
 	model   string

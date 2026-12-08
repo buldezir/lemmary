@@ -1,4 +1,4 @@
-# Builds LiteParse's `lit` for the built-in Local AI provider and publishes it
+# Builds LiteParse's `lit` for the built-in Lemmary Engine provider and publishes it
 # as a prerelease. LiteParse ships no standalone binary (PyPI has a Python
 # extension, npm a Node addon), so Lemmary builds one. The app downloads the
 # tarball on demand and checks it against the sha256 pinned in
@@ -108,5 +108,5 @@ jobs:
               --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
               --prerelease --latest=false \
               --title "Runtime: LiteParse lit $LITEPARSE_VERSION" \
-              --notes "LiteParse \`lit\` $LITEPARSE_VERSION (run-llama/liteparse@$LITEPARSE_COMMIT), built with Tesseract and ocria-nano support, for the built-in Local AI provider. Not a Lemmary release."
+              --notes "LiteParse \`lit\` $LITEPARSE_VERSION (run-llama/liteparse@$LITEPARSE_COMMIT), built with Tesseract and ocria-nano support, for the built-in Lemmary Engine provider. Not a Lemmary release."
           fi

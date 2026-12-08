@@ -61,7 +61,7 @@ describe('providerServesPurpose', () => {
     expect(providerServesPurpose('local', 'ocr')).toBe(false)
   })
 
-  it('offers the built-in Lemmary Local AI to OCR and embeddings, with nothing to configure', () => {
+  it('offers the built-in Lemmary Engine to OCR and embeddings, with nothing to configure', () => {
     expect(providerServesPurpose('lemmary_local_ai', 'ocr')).toBe(true)
     expect(providerServesPurpose('lemmary_local_ai', 'embedding')).toBe(true)
     expect(providerServesPurpose('lemmary_local_ai', 'llm')).toBe(false)
@@ -71,7 +71,7 @@ describe('providerServesPurpose', () => {
     expect(
       providerConfigured({ sdk: 'lemmary_local_ai', api_key_set: false, signed_in: false, base_url: '' }),
     ).toBe(true)
-    // Bound by the Local AI setup once its files are downloaded, never guessed.
+    // Bound by the Lemmary Engine setup once its files are downloaded, never guessed.
     expect(recommendedModel('lemmary_local_ai', 'embedding')).toBe('')
   })
 

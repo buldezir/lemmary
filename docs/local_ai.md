@@ -1,6 +1,6 @@
-# Lemmary Local AI
+# Lemmary Engine
 
-**Lemmary Local AI** is a provider built into Lemmary: it reads and indexes
+**Lemmary Engine** is a provider built into Lemmary: it reads and indexes
 documents on the server's own CPU, so they never leave it. It needs no address,
 no API key and no second container. Nothing of it ships in the image either:
 its engines and models are downloaded once you have chosen them and accepted
@@ -116,12 +116,13 @@ Binding embeddings to EmbeddingGemma re-embeds the whole archive once, in the
 background; until a document is done, it is found by keyword. Changing the
 model again later does the same.
 
-A provider of this type set up before Lemmary Local AI was built in (the Mac
-app or the Linux GPU server) is converted on upgrade: its address goes, and so
+Lemmary Engine replaces Lemmary Local AI, the separate app for a Mac or a Linux
+GPU server. A provider set up for that app is converted on upgrade, keeping its
+row: its address goes, and so
 do its bindings to models the built-in provider does not have (the text model,
 `BAAI/bge-m3`, Apple Vision, LightOnOCR-2). Search falls back to keywords,
 nothing stored is lost, and the row reads **setup required** until you run its
 setup.
 
 There is no local text model, no GPU support and no Apple Vision: those stayed
-with the separate app.
+with that app.

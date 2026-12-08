@@ -284,10 +284,10 @@ ist.
   tmpfs in `docker-compose.encrypted.yml` entsprechend, bevor Sie
   `AI_EMBEDDING_MODEL` einschalten, und siehe
   [KI-Anbieter](/de/ai_providers#what-embeddings-cost).
-- [Lemmary Local AI](/de/local_ai) hält seine heruntergeladenen Engines und
+- Die [Lemmary Engine](/de/local_ai) hält ihre heruntergeladenen Engines und
   Gewichte in `LOCAL_AI_DIR`, außerhalb des Tresors: Es sind öffentliche Dateien,
-  nicht Ihre Daten. Sein Embedding-Server läuft im `app`-Container, daher zählen
-  seine 0,4 GB gegen `mem_limit`, und seine 768 Dimensionen kosten den Tresor die
+  nicht Ihre Daten. Ihr Embedding-Server läuft im `app`-Container, daher zählen
+  seine 0,4 GB gegen `mem_limit`, und ihre 768 Dimensionen kosten den Tresor die
   Hälfte der 1536 eines gehosteten Modells.
 - Nichts am Vektorindex kostet einen API-Aufruf. Wie der Textindex ist er
   abgeleitete Daten, die innerhalb des Tresors aus den Vektoren in `data.db` neu

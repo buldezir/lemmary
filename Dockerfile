@@ -155,7 +155,7 @@ WORKDIR /app
 # The app runs as this user, not root — the entrypoint drops privileges after
 # adopting any pre-existing volume. pb_data is created here so a fresh named
 # volume inherits its ownership instead of being initialised root-owned.
-# local_ai stays empty: the built-in Local AI provider downloads its binaries
+# local_ai stays empty: the built-in Lemmary Engine provider downloads its binaries
 # and models into it on demand (LOCAL_AI_DIR), outside pb_data.
 RUN groupadd --system --gid 1000 app \
     && useradd --system --uid 1000 --gid 1000 --no-create-home app \

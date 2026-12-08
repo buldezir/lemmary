@@ -25,7 +25,7 @@ type Choice = LocalChoice
 
 
 /**
- * Sets up the built-in Lemmary Local AI provider: what will be downloaded,
+ * Sets up the built-in Lemmary Engine provider: what will be downloaded,
  * the licences that apply, and the downloads themselves. Jobs are bound on the
  * server once their files verify, so closing this early loses nothing.
  */

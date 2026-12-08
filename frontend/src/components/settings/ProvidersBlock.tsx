@@ -74,7 +74,7 @@ export function ProvidersBlock({
   /** Re-reads the list after a create, update, delete or sign-in. */
   onChanged: () => void | Promise<unknown>
   bindings: LocalBindings
-  /** Re-reads the bindings, which the Local AI setup changes on the server. */
+  /** Re-reads the bindings, which the Lemmary Engine setup changes on the server. */
   onBindingsChanged: () => void | Promise<unknown>
 }) {
   const [error, onError] = useState('')

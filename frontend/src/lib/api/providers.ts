@@ -167,7 +167,7 @@ export const SDK_OPTIONS: { value: ProviderSDK; label: string }[] = [
   { value: 'local', label: t('providers.sdkLocal') },
   { value: 'docling', label: t('providers.sdkDocling') },
   { value: 'tavily', label: 'Tavily' },
-  { value: 'lemmary_local_ai', label: 'Lemmary Local AI' },
+  { value: 'lemmary_local_ai', label: 'Lemmary Engine' },
 ]
 
 export function sdkLabel(sdk: ProviderSDK | string) {
@@ -198,7 +198,7 @@ export function isLLMProvider(sdk: string) {
 
 /**
  * Mirrors aiprovider.BuiltIn: runs inside the app, set up from its row with
- * the Local AI setup rather than given an address or a key.
+ * the Lemmary Engine setup rather than given an address or a key.
  */
 export function isBuiltInProvider(sdk?: string) {
   return sdk === 'lemmary_local_ai'
@@ -321,7 +321,7 @@ export function keylessProviderHint(sdk?: string) {
 export function providerDocs(sdk?: string) {
   switch (sdk) {
     case 'lemmary_local_ai':
-      return { href: docsUrl('local_ai.html'), label: 'Lemmary Local AI' }
+      return { href: docsUrl('local_ai.html'), label: 'Lemmary Engine' }
     case 'google_vision':
       return { href: docsUrl('google_vision.html'), label: t('providers.docsGoogleVision') }
     case 'chatgpt':

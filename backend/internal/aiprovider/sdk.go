@@ -59,7 +59,7 @@ const (
 	// row bound to OCR would only fail on the first uploaded document.
 	SDKTavily = "tavily"
 
-	// SDKLemmaryLocalAI is Lemmary Local AI, built in: OCR through LiteParse and
+	// SDKLemmaryLocalAI is Lemmary Engine, built in: OCR through LiteParse and
 	// embeddings through llama.cpp on this machine's CPU (internal/localai). No
 	// address and no key; its binaries and models are downloaded once an admin
 	// accepts their licences. It does not chat: General AI stays on another
@@ -296,7 +296,7 @@ func DefaultAlias(sdk string) string {
 	case SDKTavily:
 		return "Tavily"
 	case SDKLemmaryLocalAI:
-		return "Lemmary Local AI"
+		return "Lemmary Engine"
 	default:
 		return sdk
 	}

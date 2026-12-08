@@ -61,7 +61,7 @@ func TestSDKCapabilities(t *testing.T) {
 		{SDKDocling, false, true, false, true, "http://docling:5001", "Docling"},
 		{SDKTavily, true, false, true, false, "https://api.tavily.com", "Tavily"},
 		// Built in: no address, no key, and an OCR model naming its engine.
-		{SDKLemmaryLocalAI, false, false, true, true, "", "Lemmary Local AI"},
+		{SDKLemmaryLocalAI, false, false, true, true, "", "Lemmary Engine"},
 		// An unrecognised or empty SDK must fall on the side that still demands
 		// a key, because every call site reads RequiresAPIKey rather than the key.
 		{"tesseract", true, false, true, false, "", "tesseract"},

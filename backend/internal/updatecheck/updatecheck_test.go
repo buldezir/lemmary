@@ -39,7 +39,7 @@ func TestCheckForSkipsUnstampedBuilds(t *testing.T) {
 func TestCheckRelease(t *testing.T) {
 	serve(t, map[string]any{"/repos/" + repo + "/releases": []map[string]any{
 		// Newer by date and by any reading of its digits, and not a Lemmary
-		// release: the Local AI runtime binaries live in this repository too.
+		// release: the Lemmary Engine runtime binaries live in this repository too.
 		{"tag_name": "runtime-lit-v2.23.0", "prerelease": false},
 		{"tag_name": "runtime-lit-v2099.1.1", "prerelease": true},
 		{"tag_name": "v2026.12.1", "prerelease": true},

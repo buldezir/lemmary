@@ -1,6 +1,6 @@
-# Lemmary Local AI {#lemmary-local-ai}
+# Lemmary Engine {#lemmary-engine}
 
-**Lemmary Local AI** ist ein in Lemmary integrierter Anbieter: Er liest und
+**Lemmary Engine** ist ein in Lemmary integrierter Anbieter: Er liest und
 indiziert Dokumente auf der eigenen CPU des Servers, sodass sie ihn nie verlassen.
 Er braucht keine Adresse, keinen API-Schlüssel und keinen zweiten Container. Auch
 im Image ist nichts davon enthalten: Seine Engines und Modelle werden
@@ -26,7 +26,7 @@ Sprache findet ein Dokument, das in einer anderen geschrieben ist.
 ## Einrichtung {#setting-it-up}
 
 1. Wählen Sie unter **Admin → KI → Anbieter** **Anbieter hinzufügen**, wählen Sie
-   **Lemmary Local AI** und speichern Sie. Die Einrichtung öffnet sich.
+   **Lemmary Engine** und speichern Sie. Die Einrichtung öffnet sich.
 2. Sie listet auf, was heruntergeladen wird und wie groß es ist. Noch wird nichts
    heruntergeladen.
 3. **Lizenzen.** Embeddings: Akzeptieren Sie die Gemma-Nutzungsbedingungen oder
@@ -124,13 +124,13 @@ Das Binden der Embeddings an EmbeddingGemma bettet das ganze Archiv einmal im
 Hintergrund neu ein; bis ein Dokument fertig ist, wird es per Stichwort gefunden.
 Ein späterer erneuter Modellwechsel tut dasselbe.
 
-Ein Anbieter dieses Typs, der eingerichtet wurde, bevor Lemmary Local AI
-integriert war (die Mac-App oder der Linux-GPU-Server), wird beim Upgrade
-umgewandelt: Seine Adresse entfällt, ebenso seine Bindungen an Modelle, die der
+Die Lemmary Engine ersetzt Lemmary Local AI, die separate App für einen Mac oder
+einen Linux-GPU-Server. Ein für diese App eingerichteter Anbieter wird beim
+Upgrade umgewandelt und behält seine Zeile: Seine Adresse entfällt, ebenso seine Bindungen an Modelle, die der
 integrierte Anbieter nicht hat (das Textmodell, `BAAI/bge-m3`, Apple Vision,
 LightOnOCR-2). Die Suche fällt auf Stichworte zurück, nichts Gespeichertes geht
 verloren, und die Zeile zeigt **Einrichtung nötig**, bis Sie ihre Einrichtung
 ausführen.
 
 Es gibt kein lokales Textmodell, keine GPU-Unterstützung und kein Apple Vision:
-Diese sind bei der separaten App geblieben.
+Diese sind bei jener App geblieben.

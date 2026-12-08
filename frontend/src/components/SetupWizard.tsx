@@ -51,7 +51,7 @@ type SetupWizardProps = {
 
 type Step = 'admin' | 'passkey' | 'providers' | 'models' | 'done'
 
-// localLlm is the local path's second half: Lemmary Local AI has read and
+// localLlm is the local path's second half: Lemmary Engine has read and
 // search covered, and what is left is the language model.
 type ProviderForm = 'guided' | 'manual' | 'local' | 'localLlm'
 
@@ -107,7 +107,7 @@ export function SetupWizard({ appName, accent, initialStatus, onComplete }: Setu
   const [generalKey, setGeneralKey] = useState('')
   // The built-in row the local path created, while its setup is on screen,
   // and what that setup installs: the models step then asks for General AI
-  // alone, OCR and embeddings being Lemmary Local AI's.
+  // alone, OCR and embeddings being Lemmary Engine's.
   const [localProvider, setLocalProvider] = useState<AIProvider | null>(null)
   const [localChosen, setLocalChosen] = useState<LocalChoice[]>([])
   const [sdk, setSdk] = useState<ProviderSDK>('openai')
