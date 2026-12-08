@@ -26,7 +26,9 @@ Sprache findet ein Dokument, das in einer anderen geschrieben ist.
 ## Einrichtung {#setting-it-up}
 
 1. Wählen Sie unter **Admin → KI → Anbieter** **Anbieter hinzufügen**, wählen Sie
-   **Lemmary Engine** und speichern Sie. Die Einrichtung öffnet sich.
+   **Lemmary Engine** und speichern Sie. Die Einrichtung öffnet sich. Es gibt
+   eine Lemmary Engine pro Instanz: Steht sie in der Liste, ändern Sie sie über
+   **Verwalten** in ihrer Zeile.
 2. Sie listet auf, was heruntergeladen wird und wie groß es ist. Noch wird nichts
    heruntergeladen.
 3. **Lizenzen.** Embeddings: Akzeptieren Sie die Gemma-Nutzungsbedingungen oder

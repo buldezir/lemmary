@@ -2,7 +2,9 @@ package migrations
 
 import (
 	"testing"
+	"time"
 
+	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
 
 	"lemmary/backend/internal/aiprovider"
@@ -107,5 +109,43 @@ func TestLemmaryLocalAIBuiltInBindingsSurvive(t *testing.T) {
 	settings, _ = app.FindRecordById(config.CollectionName, config.SingletonID)
 	if settings.GetString("ocr_model") != "tesseract" || settings.GetString("embedding_model") != "embeddinggemma-300m" || settings.GetInt("embedding_dims") != 768 {
 		t.Fatalf("built-in bindings changed: %v", settings)
+	}
+}
+
+// One row per sidecar becomes the one built-in row, the oldest, which takes
+// over the others' bindings before they are judged.
+func TestLemmaryLocalAIRowsMergeIntoOne(t *testing.T) {
+	app := bootMigratedApp(t)
+	if err := config.EnsureDefaults(app, config.AIEnv{}); err != nil {
+		t.Fatal(err)
+	}
+	providers, _ := app.FindCollectionByNameOrId(aiprovider.CollectionName)
+	var ids []string
+	for _, alias := range []string{"Mac OCR", "Linux embeddings"} {
+		r := core.NewRecord(providers)
+		r.Set("sdk", aiprovider.SDKLemmaryLocalAI)
+		r.Set("alias", alias)
+		if err := app.Save(r); err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, r.Id)
+		time.Sleep(2 * time.Millisecond)
+	}
+	settings, _ := app.FindRecordById(config.CollectionName, config.SingletonID)
+	settings.Set("embedding_provider_id", ids[1])
+	settings.Set("embedding_model", "embeddinggemma-300m")
+	if err := app.Save(settings); err != nil {
+		t.Fatal(err)
+	}
+	if err := convertLemmaryLocalAI(app); err != nil {
+		t.Fatal(err)
+	}
+	rows, _ := app.FindAllRecords(aiprovider.CollectionName, dbx.HashExp{"sdk": aiprovider.SDKLemmaryLocalAI})
+	if len(rows) != 1 || rows[0].Id != ids[0] {
+		t.Fatalf("rows = %v, want only the oldest %s", rows, ids[0])
+	}
+	settings, _ = app.FindRecordById(config.CollectionName, config.SingletonID)
+	if settings.GetString("embedding_provider_id") != ids[0] || settings.GetString("embedding_model") != "embeddinggemma-300m" {
+		t.Fatalf("embedding binding = %q %q, want it moved to the kept row", settings.GetString("embedding_provider_id"), settings.GetString("embedding_model"))
 	}
 }

@@ -201,3 +201,30 @@ func TestPatchProviderKeepsAnUnchangedSDKEditable(t *testing.T) {
 		t.Fatalf("patch = %d %s", rec.Code, rec.Body)
 	}
 }
+
+// Lemmary Engine is the app's own engine: one row, whether added or switched
+// to, and that row stays editable.
+func TestOnlyOneLemmaryEngine(t *testing.T) {
+	app := bootQueueApp(t)
+	rt := &config.Runtime{}
+	create := func(body string) (int, providerResponse) {
+		rec := callManaged(t, handleCreateProvider(app, rt), http.MethodPost, "", body)
+		var out providerResponse
+		_ = json.Unmarshal(rec.Body.Bytes(), &out)
+		return rec.Code, out
+	}
+	code, engine := create(`{"sdk":"lemmary_local_ai"}`)
+	if code != http.StatusCreated {
+		t.Fatalf("first = %d", code)
+	}
+	if code, _ := create(`{"sdk":"lemmary_local_ai","alias":"Second"}`); code != http.StatusConflict {
+		t.Fatalf("second = %d, want 409", code)
+	}
+	_, docling := create(`{"sdk":"docling"}`)
+	if rec := callManaged(t, handlePatchProvider(app, rt), http.MethodPatch, docling.ID, `{"sdk":"lemmary_local_ai"}`); rec.Code != http.StatusConflict {
+		t.Fatalf("switch to a second = %d %s, want 409", rec.Code, rec.Body)
+	}
+	if rec := callManaged(t, handlePatchProvider(app, rt), http.MethodPatch, engine.ID, `{"sdk":"lemmary_local_ai","alias":"Engine"}`); rec.Code != http.StatusOK {
+		t.Fatalf("editing the one = %d %s", rec.Code, rec.Body)
+	}
+}

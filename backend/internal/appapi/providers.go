@@ -1,11 +1,14 @@
 package appapi
 
 import (
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"strings"
 
+	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
 
 	"lemmary/backend/internal/aiprovider"
@@ -125,6 +128,9 @@ func handleCreateProvider(app core.App, rt *config.Runtime) func(*core.RequestEv
 		if !aiprovider.ValidSDK(sdk) {
 			return writeError(e, http.StatusBadRequest, invalidSDKMessage())
 		}
+		if refused, err := refuseSecondBuiltIn(e, app, sdk, ""); refused {
+			return err
+		}
 		alias := ""
 		if req.Alias != nil {
 			alias = strings.TrimSpace(*req.Alias)
@@ -167,6 +173,24 @@ func handleCreateProvider(app core.App, rt *config.Runtime) func(*core.RequestEv
 		}
 		p := aiprovider.FromRecord(record)
 		return writeJSON(e, http.StatusCreated, providerJSON(p))
+	}
+}
+
+// refuseSecondBuiltIn keeps the built-in provider to one row: it is this app's
+// own engine, so a second row would be the same downloads under another name.
+func refuseSecondBuiltIn(e *core.RequestEvent, app core.App, sdk, providerID string) (bool, error) {
+	if !aiprovider.BuiltIn(sdk) {
+		return false, nil
+	}
+	_, err := app.FindFirstRecordByFilter(aiprovider.CollectionName, "sdk = {:sdk} && id != {:id}",
+		dbx.Params{"sdk": aiprovider.SDKLemmaryLocalAI, "id": providerID})
+	switch {
+	case err == nil:
+		return true, writeError(e, http.StatusConflict, "Lemmary Engine is already added. Choose Manage on it instead.")
+	case errors.Is(err, sql.ErrNoRows):
+		return false, nil
+	default:
+		return true, writeError(e, http.StatusInternalServerError, "Failed to list providers.")
 	}
 }
 
@@ -271,6 +295,9 @@ func handlePatchProvider(app core.App, rt *config.Runtime) func(*core.RequestEve
 func refuseProviderSDKSwitch(e *core.RequestEvent, app core.App, rt *config.Runtime, providerID, sdk string) (bool, error) {
 	if !aiprovider.ValidSDK(sdk) {
 		return true, writeError(e, http.StatusBadRequest, invalidSDKMessage())
+	}
+	if refused, err := refuseSecondBuiltIn(e, app, sdk, providerID); refused {
+		return true, err
 	}
 	if aiprovider.IsLLM(sdk) && aiprovider.CanEmbed(sdk) && aiprovider.CanOCR(sdk) && aiprovider.CanWebSearch(sdk) {
 		return false, nil

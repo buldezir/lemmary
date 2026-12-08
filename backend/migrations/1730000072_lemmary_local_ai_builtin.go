@@ -25,13 +25,16 @@ import (
 //     new model is bound;
 //   - an OCR binding to another model (lightonocr-2, apple-vision-ocr) goes.
 //
-// Left bound to nothing, the row shows as needing setup in Admin.
+// Left bound to nothing, the row shows as needing setup in Admin. Several such
+// rows (one per sidecar) become one, the oldest, with the others' bindings: the
+// built-in provider allows a single row.
 func init() {
 	m.Register(convertLemmaryLocalAI, nil)
 }
 
 func convertLemmaryLocalAI(app core.App) error {
-	rows, err := app.FindAllRecords(aiprovider.CollectionName, dbx.HashExp{"sdk": aiprovider.SDKLemmaryLocalAI})
+	rows, err := app.FindRecordsByFilter(aiprovider.CollectionName, "sdk = {:sdk}", "created", 0, 0,
+		dbx.Params{"sdk": aiprovider.SDKLemmaryLocalAI})
 	if err != nil || len(rows) == 0 {
 		return err
 	}
@@ -39,22 +42,31 @@ func convertLemmaryLocalAI(app core.App) error {
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	for _, row := range rows {
-		row.Set("base_url", "")
-		row.Set("api_key", "")
-		if row.GetString("alias") == "Lemmary Local AI" && !aliasTaken(app, aiprovider.DefaultAlias(aiprovider.SDKLemmaryLocalAI)) {
-			row.Set("alias", aiprovider.DefaultAlias(aiprovider.SDKLemmaryLocalAI))
+	row := rows[0]
+	for _, extra := range rows[1:] {
+		if settings != nil {
+			for _, field := range []string{"extract_provider_id", "research_provider_id", "ocr_provider_id", "embedding_provider_id"} {
+				if settings.GetString(field) == extra.Id {
+					settings.Set(field, row.Id)
+				}
+			}
 		}
-		if err := app.Save(row); err != nil {
+		if err := app.Delete(extra); err != nil {
 			return err
 		}
-		if settings != nil {
-			unbindRetiredLocalAI(settings, row.Id)
-		}
+	}
+	row.Set("base_url", "")
+	row.Set("api_key", "")
+	if row.GetString("alias") == "Lemmary Local AI" && !aliasTaken(app, aiprovider.DefaultAlias(aiprovider.SDKLemmaryLocalAI)) {
+		row.Set("alias", aiprovider.DefaultAlias(aiprovider.SDKLemmaryLocalAI))
+	}
+	if err := app.Save(row); err != nil {
+		return err
 	}
 	if settings == nil {
 		return nil
 	}
+	unbindRetiredLocalAI(settings, row.Id)
 	return app.Save(settings)
 }
 

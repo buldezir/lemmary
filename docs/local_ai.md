@@ -23,8 +23,9 @@ finds a document written in another.
 
 ## Setting it up
 
-1. In **Admin → AI → Providers**, choose **Add provider**, pick **Lemmary Local
-   AI** and save. The setup opens.
+1. In **Admin → AI → Providers**, choose **Add provider**, pick **Lemmary
+   Engine** and save. The setup opens. There is one Lemmary Engine per
+   instance: once it is in the list, change it with **Manage** on its row.
 2. It lists what will be downloaded and how large it is. Nothing is downloaded
    yet.
 3. **Licences.** Embeddings: accept the Gemma Terms of Use, or skip embeddings

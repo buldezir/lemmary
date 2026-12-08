@@ -5,6 +5,10 @@ var catalog = map[string]map[string]string{
 		"de": "%s ist nicht installiert; richten Sie es zuerst über „Verwalten“ beim Anbieter Lemmary Engine ein",
 		"ru": "%s не установлена; сначала настройте её через «Управлять» у провайдера Lemmary Engine",
 	},
+	"Lemmary Engine is already added. Choose Manage on it instead.": {
+		"de": "Die Lemmary Engine ist bereits hinzugefügt. Wählen Sie stattdessen bei ihr „Verwalten“.",
+		"ru": "Lemmary Engine уже добавлен. Вместо этого выберите у него «Управлять».",
+	},
 	"Lemmary Engine is not set up for this. Open Admin → AI → Providers and choose Manage on it.": {
 		"de": "Die Lemmary Engine ist dafür nicht eingerichtet. Öffnen Sie Admin → KI → Anbieter und wählen Sie dort „Verwalten“.",
 		"ru": "Lemmary Engine для этого не настроен. Откройте «Админ-панель → ИИ → Провайдеры» и выберите «Управлять».",

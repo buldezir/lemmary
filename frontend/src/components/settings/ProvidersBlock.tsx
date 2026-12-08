@@ -89,6 +89,8 @@ export function ProvidersBlock({
   const sdkId = useId()
   const catalogId = useId()
   const docs = providerDocs(draft.sdk)
+  const engineTaken = providers.some((item) => isBuiltInProvider(item.sdk) && item.id !== editingId)
+  const sdkOptions = SDK_OPTIONS.filter((option) => !engineTaken || !isBuiltInProvider(option.value))
   const docsLink = (
     <DocsLink href={docs.href}>{t('providersBlock.readGuide', { label: docs.label })}</DocsLink>
   )
@@ -148,7 +150,7 @@ export function ProvidersBlock({
         <Combobox
           id={sdkId}
           value={draft.sdk}
-          options={SDK_OPTIONS}
+          options={sdkOptions}
           onChange={(next) => {
             const sdk = next as ProviderSDK
             setDraft((current) => ({
