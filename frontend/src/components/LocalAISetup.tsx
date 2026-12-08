@@ -11,7 +11,7 @@ import {
   installLocalAIModel,
   OCRIA,
   TESSERACT,
-  type LocalAIJob,
+  type LocalChoice,
   type LocalJobs,
   type LocalAIStatus,
 } from '../lib/api/localai'
@@ -21,7 +21,7 @@ import { Button, DocsLink, fieldHintClassName, labelTextClassName } from './ui'
 const POLL_MS = 1000
 const GEMMA_POLICY = 'https://ai.google.dev/gemma/prohibited_use_policy'
 
-type Choice = { job: LocalAIJob; id: string }
+type Choice = LocalChoice
 
 
 /**
@@ -34,12 +34,22 @@ export function LocalAISetup({
   jobs,
   manage,
   onClose,
+  onStarted,
+  next,
 }: {
   provider: AIProvider
   jobs: LocalJobs
   /** Reopened from the provider row: skip the introduction. */
   manage: boolean
   onClose: () => void
+  /** Told what is being installed, once the downloads have started. */
+  onStarted?: (chosen: Choice[]) => void
+  /**
+   * The first-run wizard's way on, in place of Close. Offered once OCR is
+   * ready, which setup cannot complete without; embeddings may still be
+   * downloading, and bind on their own when done.
+   */
+  next?: string
 }) {
   const [status, setStatus] = useState<LocalAIStatus | null>(null)
   const [step, setStep] = useState<'intro' | 'choose' | 'confirm' | 'progress'>(manage ? 'choose' : 'intro')
@@ -112,6 +122,7 @@ export function LocalAISetup({
         setStatus(await installLocalAIModel(provider.id, choice.job, choice.id))
       }
       setChosen(next)
+      onStarted?.(next)
       setStep('progress')
     } catch (err) {
       setError(err instanceof Error ? err.message : t('localAi.installFailed'))
@@ -229,7 +240,9 @@ export function LocalAISetup({
   }
 
   const assets = assetsFor(status, chosen)
-  const done = chosen.every((c) => status.models.some((m) => m.job === c.job && m.id === c.id && m.ready))
+  const ready = (c: Choice) => status.models.some((m) => m.job === c.job && m.id === c.id && m.ready)
+  const done = chosen.every(ready)
+  const ocrReady = chosen.filter((c) => c.job === 'ocr').every(ready)
   const failed = assets.some((a) => a.state === 'error')
   return (
     <div className="flex flex-col gap-3 text-sm">
@@ -259,7 +272,15 @@ export function LocalAISetup({
         ))}
       </ul>
       <p className="text-ink-muted" role="status">
-        {done ? t('localAi.done') : failed ? t('localAi.failedHint') : t('localAi.downloading')}
+        {done
+          ? t('localAi.done')
+          : failed
+            ? t('localAi.failedHint')
+            : next
+              ? ocrReady
+                ? t('localAi.embeddingsInBackground')
+                : t('localAi.wizardDownloading')
+              : t('localAi.downloading')}
       </p>
       {error && <p className="text-madder">{error}</p>}
       <div className="flex justify-end gap-2">
@@ -268,7 +289,13 @@ export function LocalAISetup({
             {t('common.retry')}
           </Button>
         )}
-        <Button onClick={onClose}>{done ? t('common.close') : t('localAi.continueInBackground')}</Button>
+        {next ? (
+          <Button disabled={!ocrReady} onClick={onClose}>
+            {next}
+          </Button>
+        ) : (
+          <Button onClick={onClose}>{done ? t('common.close') : t('localAi.continueInBackground')}</Button>
+        )}
       </div>
     </div>
   )

@@ -710,6 +710,24 @@ export const de: Catalog = {
     'Anbieter „{name}“ löschen? Sein API-Schlüssel wird mit gelöscht.',
   'providers.builtInHint':
     'Läuft auf der CPU dieses Servers: keine Adresse und kein Schlüssel. Wählen Sie nach dem Speichern, was heruntergeladen wird.',
+  'setupWizard.headingLanguageModel':
+    'Sprachmodell hinzufügen',
+  'setupWizard.localNext':
+    'Weiter: Sprachmodell hinzufügen',
+  'setupWizard.localLlmIntro':
+    'Lemmary Local AI liest und indiziert Ihre Dokumente jetzt, hat aber kein Sprachmodell. Das brauchen nur drei Dinge: das Extrahieren von Titel, Datum, Korrespondent und Tags, „KI fragen“ und Deep Research. Wählen Sie einen Anbieter dafür.',
+  'setupWizard.localLlmSelfHosted':
+    'So belassen, um OpenAI zu nutzen. Damit alles auf Ihrer eigenen Hardware bleibt, tragen Sie die OpenAI-kompatible Adresse eines eigenen Modellservers ein, etwa Ollama (http://<host>:11434/v1), llama.cpp oder vLLM; prüft er keinen Schlüssel, funktioniert jeder.',
+  'setupWizard.localLlmSelfHostedChoose':
+    'Ein eigener Modellserver (Ollama, llama.cpp, vLLM) ist OpenAI-kompatibel: Wählen Sie OpenAI und tragen Sie seine Adresse ein.',
+  'setupWizard.localModelsIntro':
+    'OCR und Suche sind auf diesem Server eingerichtet. Wählen Sie das Modell für die Allgemeine KI: Extraktion, „KI fragen“ und Deep Research.',
+  'setupWizard.localOcrSummary':
+    'OCR: Lemmary Local AI, {model}',
+  'setupWizard.localEmbedSummary':
+    'Embeddings: Lemmary Local AI, {model}',
+  'setupWizard.localEmbedOff':
+    'Embeddings: aus, die Suche findet Dokumente also über Stichworte. Später über „Verwalten“ unter Admin → KI hinzufügen.',
   'setupWizard.localStart':
     'Lemmary Local AI einrichten',
   'providersBlock.builtIn':
@@ -786,6 +804,10 @@ export const de: Catalog = {
     'Trotzdem Tesseract verwenden',
   'localAi.backToOcria':
     'Zurück zu OCRia-nano',
+  'localAi.wizardDownloading':
+    'Wird heruntergeladen. Die Einrichtung geht weiter, sobald OCR bereit ist; Embeddings können später im Hintergrund fertig werden.',
+  'localAi.embeddingsInBackground':
+    'OCR ist bereit. Embeddings werden im Hintergrund weiter heruntergeladen und schalten sich selbst ein.',
   'localAi.notices':
     'Ebenfalls heruntergeladen, unter Open-Source-Lizenzen ohne Zustimmung: LiteParse, Tesseract und seine Sprachdaten (Apache 2.0), llama.cpp und ONNX Runtime (MIT).',
   'localAi.download':

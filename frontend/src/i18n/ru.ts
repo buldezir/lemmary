@@ -789,6 +789,24 @@ export const ru: Catalog = {
     'Удалить провайдера «{name}»? Его API-ключ будет удалён вместе с ним.',
   'providers.builtInHint':
     'Работает на процессоре этого сервера: без адреса и без ключа. После сохранения выберите, что скачать.',
+  'setupWizard.headingLanguageModel':
+    'Добавьте языковую модель',
+  'setupWizard.localNext':
+    'Далее: языковая модель',
+  'setupWizard.localLlmIntro':
+    'Lemmary Local AI теперь распознаёт и индексирует документы, но языковой модели в нём нет. Она нужна только для трёх вещей: извлечения названия, даты, корреспондента и тегов, «Спросить ИИ» и Deep Research. Выберите для неё провайдера.',
+  'setupWizard.localLlmSelfHosted':
+    'Оставьте как есть, чтобы использовать OpenAI. Чтобы всё работало на вашем оборудовании, укажите OpenAI-совместимый адрес своего сервера моделей, например Ollama (http://<host>:11434/v1), llama.cpp или vLLM; если он не проверяет ключ, подойдёт любой.',
+  'setupWizard.localLlmSelfHostedChoose':
+    'Собственный сервер моделей (Ollama, llama.cpp, vLLM) совместим с OpenAI: выберите OpenAI и укажите его адрес.',
+  'setupWizard.localModelsIntro':
+    'OCR и поиск настроены на этом сервере. Выберите модель для Основного ИИ: извлечение, «Спросить ИИ» и Deep Research.',
+  'setupWizard.localOcrSummary':
+    'OCR: Lemmary Local AI, {model}',
+  'setupWizard.localEmbedSummary':
+    'Эмбеддинги: Lemmary Local AI, {model}',
+  'setupWizard.localEmbedOff':
+    'Эмбеддинги: выключены, поиск находит документы по ключевым словам. Их можно добавить позже через «Управлять» в Админ-панель → ИИ.',
   'setupWizard.localStart':
     'Настроить Lemmary Local AI',
   'providersBlock.builtIn':
@@ -865,6 +883,10 @@ export const ru: Catalog = {
     'Всё равно использовать Tesseract',
   'localAi.backToOcria':
     'Вернуться к OCRia-nano',
+  'localAi.wizardDownloading':
+    'Идёт загрузка. Настройка продолжится, как только будет готов OCR; эмбеддинги могут докачаться позже в фоне.',
+  'localAi.embeddingsInBackground':
+    'OCR готов. Эмбеддинги докачиваются в фоне и включатся сами.',
   'localAi.notices':
     'Также скачиваются, под открытыми лицензиями без принятия: LiteParse, Tesseract и его языковые данные (Apache 2.0), llama.cpp и ONNX Runtime (MIT).',
   'localAi.download':

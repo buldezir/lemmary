@@ -39,6 +39,9 @@ export type LocalJobs = {
 
 export const NO_JOBS: LocalJobs = { here: { ocr: '', embedding: '' }, elsewhere: { ocr: '', embedding: '' } }
 
+/** One model the setup installs and binds. */
+export type LocalChoice = { job: LocalAIJob; id: string }
+
 export const EMBEDDING_MODEL = 'embeddinggemma-300m'
 export const TESSERACT = 'tesseract'
 export const OCRIA = 'ocria-nano'
@@ -81,6 +84,11 @@ export function assetsFor(status: LocalAIStatus, models: { job: LocalAIJob; id: 
     ),
   )
   return status.assets.filter((asset) => ids.has(asset.id))
+}
+
+/** How a model id reads in a sentence. */
+export function localModelName(id: string) {
+  return { [TESSERACT]: 'Tesseract', [OCRIA]: 'OCRia-nano', [EMBEDDING_MODEL]: 'EmbeddingGemma-300M' }[id] ?? id
 }
 
 /** Whole megabytes, but never 0 for something that is not empty. */

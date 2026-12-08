@@ -28,8 +28,8 @@ import { getAppSettings, updateAppSettings } from '../lib/api/settings'
 import { docsUrl, t, tNode } from '../i18n'
 import { AppFooter } from './AppFooter'
 import { ChatGPTSignIn } from './ChatGPTSignIn'
-import { NO_JOBS } from '../lib/api/localai'
-import { LocalAISetup } from './LocalAISetup'
+import { localModelName, NO_JOBS, type LocalChoice } from '../lib/api/localai'
+import { LocalAIRowProgress, LocalAISetup } from './LocalAISetup'
 import { Combobox } from './Combobox'
 import { ProviderModelFields } from './ProviderModelFields'
 import {
@@ -51,13 +51,21 @@ type SetupWizardProps = {
 
 type Step = 'admin' | 'passkey' | 'providers' | 'models' | 'done'
 
-type ProviderForm = 'guided' | 'manual' | 'local'
+// localLlm is the local path's second half: Lemmary Local AI has read and
+// search covered, and what is left is the language model.
+type ProviderForm = 'guided' | 'manual' | 'local' | 'localLlm'
 
 // The quick form asks for a key and nothing else, so it leaves out mistral (its
 // own field) and every SDK that takes no key, such as chatgpt, which signs in.
 // All are in the manual form.
 const generalSdkOptions = SDK_OPTIONS.filter(
   (option) => isLLMProvider(option.value) && option.value !== 'mistral' && requiresAPIKey(option.value),
+)
+
+// Every keyed language model, Mistral included: on the local path it only has
+// to chat. ChatGPT, which signs in instead, is in the manual form.
+const localLlmOptions = SDK_OPTIONS.filter(
+  (option) => isLLMProvider(option.value) && requiresAPIKey(option.value),
 )
 
 // Deliberately never returns 'passkey': the optional step is reachable only
@@ -97,8 +105,11 @@ export function SetupWizard({ appName, accent, initialStatus, onComplete }: Setu
   const [mistralKey, setMistralKey] = useState('')
   const [generalSdk, setGeneralSdk] = useState<ProviderSDK>('opencode')
   const [generalKey, setGeneralKey] = useState('')
-  // The built-in row the local path created, while its setup is on screen.
+  // The built-in row the local path created, while its setup is on screen,
+  // and what that setup installs: the models step then asks for General AI
+  // alone, OCR and embeddings being Lemmary Local AI's.
   const [localProvider, setLocalProvider] = useState<AIProvider | null>(null)
+  const [localChosen, setLocalChosen] = useState<LocalChoice[]>([])
   const [sdk, setSdk] = useState<ProviderSDK>('openai')
   const [alias, setAlias] = useState('')
   const [baseURL, setBaseURL] = useState(SDK_DEFAULT_BASE.openai)
@@ -353,6 +364,10 @@ export function SetupWizard({ appName, accent, initialStatus, onComplete }: Setu
 
   async function onSaveModels(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (localChosen.length > 0) {
+      await onSaveLocalModels()
+      return
+    }
     try {
       setSubmitting(true)
       setError('')
@@ -404,6 +419,61 @@ export function SetupWizard({ appName, accent, initialStatus, onComplete }: Setu
     }
   }
 
+  async function onSaveLocalLlm(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault()
+    try {
+      setSubmitting(true)
+      setError('')
+      if (!apiKey.trim()) {
+        throw new Error(t('setupWizard.enterKey'))
+      }
+      await createAIProvider({
+        sdk,
+        alias: sdkAliasDefault(sdk),
+        base_url: baseURL.trim(),
+        api_key: apiKey.trim(),
+      })
+      setProviders(await listAIProviders())
+      setApiKey('')
+      const next = await refreshStatus()
+      setStep(next.needs_config ? 'models' : 'done')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('setupWizard.saveProvidersFailed'))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  // OCR and embeddings were bound by the server when their downloads verified,
+  // so only General AI is saved here. The OCR binding can trail the status that
+  // reported it ready by a moment, hence a few re-reads before giving up.
+  async function onSaveLocalModels() {
+    try {
+      setSubmitting(true)
+      setError('')
+      if (!extractProviderId) {
+        throw new Error(t('setupWizard.chooseExtractionProvider'))
+      }
+      if (!extractModel.trim()) {
+        throw new Error(t('setupWizard.chooseExtractionModel'))
+      }
+      await updateAppSettings({ extract_provider_id: extractProviderId, extract_model: extractModel })
+      for (let attempt = 0; attempt < 10; attempt++) {
+        const next = await refreshStatus()
+        if (!next.needs_config) {
+          setStep('done')
+          return
+        }
+        await new Promise((resolve) => setTimeout(resolve, 1000))
+      }
+      setError(t('setupWizard.stillIncomplete'))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('setupWizard.saveModelsFailed'))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
   const stepLabel =
     step === 'admin'
       ? t('setupWizard.stepAdmin')
@@ -437,7 +507,9 @@ export function SetupWizard({ appName, accent, initialStatus, onComplete }: Setu
                 ? t('setupWizard.headingSignIn')
                 : form === 'manual'
                   ? t('setupWizard.headingProvider')
-                  : t('setupWizard.headingGuided'))}
+                  : form === 'localLlm'
+                    ? t('setupWizard.headingLanguageModel')
+                    : t('setupWizard.headingGuided'))}
             {step === 'models' && t('setupWizard.headingModels')}
             {step === 'done' && t('setupWizard.headingDone')}
           </h2>
@@ -537,7 +609,7 @@ export function SetupWizard({ appName, accent, initialStatus, onComplete }: Setu
             </div>
           )}
 
-          {step === 'providers' && !signInProvider && form !== 'manual' && (
+          {step === 'providers' && !signInProvider && (form === 'guided' || form === 'local') && (
             <fieldset className="mb-4 grid grid-cols-2 gap-2">
               <legend className={`${labelTextClassName} mb-1`}>{t('setupWizard.where')}</legend>
               {(
@@ -557,6 +629,7 @@ export function SetupWizard({ appName, accent, initialStatus, onComplete }: Setu
                       checked={form === value}
                       onChange={() => {
                         setError('')
+                        setLocalChosen([])
                         setForm(value)
                       }}
                       className="accent-oxblood"
@@ -655,10 +728,16 @@ export function SetupWizard({ appName, accent, initialStatus, onComplete }: Setu
                   provider={localProvider}
                   manage={false}
                   jobs={NO_JOBS}
-                  // General AI is still missing, which the manual form adds.
+                  next={t('setupWizard.localNext')}
+                  onStarted={setLocalChosen}
+                  // Cancelled before anything was chosen: back to the start of
+                  // this path. Otherwise on to the language model.
                   onClose={() => {
                     setLocalProvider(null)
-                    setForm('manual')
+                    if (localChosen.length === 0) return
+                    setSdk('opencode')
+                    setBaseURL(SDK_DEFAULT_BASE.opencode)
+                    setForm('localLlm')
                   }}
                 />
               ) : (
@@ -683,6 +762,72 @@ export function SetupWizard({ appName, accent, initialStatus, onComplete }: Setu
                 </>
               )}
             </div>
+          )}
+
+          {step === 'providers' && !signInProvider && form === 'localLlm' && (
+            <form className="flex flex-col gap-4" onSubmit={onSaveLocalLlm}>
+              <p className="text-sm text-ink-muted">{t('setupWizard.localLlmIntro')}</p>
+              <LocalAIRowProgress onFinished={() => {}} />
+              <div className={labelClassName}>
+                <label htmlFor={sdkId} className={labelTextClassName}>
+                  {t('setupWizard.generalProvider')}
+                </label>
+                <Combobox
+                  id={sdkId}
+                  value={sdk}
+                  options={localLlmOptions}
+                  onChange={(next) => {
+                    const chosen = next as ProviderSDK
+                    setSdk(chosen)
+                    setBaseURL(SDK_DEFAULT_BASE[chosen])
+                  }}
+                />
+              </div>
+              {sdk === 'openai' && (
+                <label className={labelClassName}>
+                  <span className={labelTextClassName}>{t('providersBlock.baseUrl')}</span>
+                  <input
+                    type="url"
+                    value={baseURL}
+                    onChange={(e) => setBaseURL(e.target.value)}
+                    className={inputClassName}
+                  />
+                  <span className={fieldHintClassName}>{t('setupWizard.localLlmSelfHosted')}</span>
+                </label>
+              )}
+              <label className={labelClassName}>
+                <span className={labelTextClassName}>
+                  {t('setupWizard.providerKey', { name: sdkAliasDefault(sdk) })}
+                </span>
+                <input
+                  type="password"
+                  autoComplete="off"
+                  required
+                  value={apiKey}
+                  onChange={(e) => setApiKey(e.target.value)}
+                  className={inputClassName}
+                />
+              </label>
+              {sdk !== 'openai' && (
+                <p className={fieldHintClassName}>{t('setupWizard.localLlmSelfHostedChoose')}</p>
+              )}
+              {error && <p className="text-sm text-madder">{error}</p>}
+              <div className="flex flex-col gap-2">
+                <Button type="submit" disabled={submitting}>
+                  {submitting ? t('settingsFeedback.saving') : t('setupWizard.continue')}
+                </Button>
+                <button
+                  type="button"
+                  className="text-left text-xs font-medium text-ink-soft hover:text-ink"
+                  onClick={() => {
+                    setError('')
+                    setForm('manual')
+                  }}
+                >
+                  {t('setupWizard.manual')}
+                </button>
+              </div>
+            </form>
           )}
 
           {step === 'providers' && !signInProvider && form === 'manual' && (
@@ -782,7 +927,41 @@ export function SetupWizard({ appName, accent, initialStatus, onComplete }: Setu
             </form>
           )}
 
-          {step === 'models' && (
+          {step === 'models' && localChosen.length > 0 && (
+            <form className="flex flex-col gap-4" onSubmit={onSaveModels}>
+              <p className="text-sm text-ink-muted">{t('setupWizard.localModelsIntro')}</p>
+              <ul className="flex flex-col gap-1 border-l-2 border-oxblood bg-bright px-3 py-2 text-sm text-ink">
+                {localChosen
+                  .filter((c) => c.job === 'ocr')
+                  .map((c) => (
+                    <li key={c.id}>{t('setupWizard.localOcrSummary', { model: localModelName(c.id) })}</li>
+                  ))}
+                <li>
+                  {localChosen.some((c) => c.job === 'embed')
+                    ? t('setupWizard.localEmbedSummary', {
+                        model: localModelName(localChosen.find((c) => c.job === 'embed')!.id),
+                      })
+                    : t('setupWizard.localEmbedOff')}
+                </li>
+              </ul>
+              <LocalAIRowProgress onFinished={() => {}} />
+              <ProviderModelFields
+                label={t('settingsAi.general')}
+                providers={llmProviders}
+                providerId={extractProviderId}
+                model={extractModel}
+                purpose="llm"
+                onProviderChange={setExtractProviderId}
+                onModelChange={setExtractModel}
+              />
+              {error && <p className="text-sm text-madder">{error}</p>}
+              <Button type="submit" disabled={submitting}>
+                {submitting ? t('settingsFeedback.saving') : t('setupWizard.finish')}
+              </Button>
+            </form>
+          )}
+
+          {step === 'models' && localChosen.length === 0 && (
             <form className="flex flex-col gap-4" onSubmit={onSaveModels}>
               <p className="text-sm text-ink-muted">
                 {t('setupWizard.modelsIntro')}

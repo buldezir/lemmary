@@ -677,6 +677,24 @@ export const en = {
   'providersBlock.deleteConfirm': 'Delete the provider "{name}"? Its API key is deleted with it.',
   'providers.builtInHint':
     'Runs on this server’s CPU: no address and no key. After saving, choose what to download.',
+  'setupWizard.headingLanguageModel':
+    'Add a language model',
+  'setupWizard.localNext':
+    'Next: add a language model',
+  'setupWizard.localLlmIntro':
+    'Lemmary Local AI now reads and indexes your documents, but it has no language model. That is needed for three things only: extracting the title, date, correspondent and tags, Ask AI, and Deep Research. Choose a provider for it.',
+  'setupWizard.localLlmSelfHosted':
+    'Keep this to use OpenAI. To keep everything on your own hardware, enter the OpenAI-compatible address of a model server you run, such as Ollama (http://<host>:11434/v1), llama.cpp or vLLM; any key works if it checks none.',
+  'setupWizard.localLlmSelfHostedChoose':
+    'A model server of your own (Ollama, llama.cpp, vLLM) is OpenAI-compatible: choose OpenAI and enter its address.',
+  'setupWizard.localModelsIntro':
+    'OCR and search are set up on this server. Choose the model for General AI: extraction, Ask AI and Deep Research.',
+  'setupWizard.localOcrSummary':
+    'OCR: Lemmary Local AI, {model}',
+  'setupWizard.localEmbedSummary':
+    'Embeddings: Lemmary Local AI, {model}',
+  'setupWizard.localEmbedOff':
+    'Embeddings: off, so search finds documents by keyword. Add them later with Manage in Admin → AI.',
   'setupWizard.localStart':
     'Set up Lemmary Local AI',
   'providersBlock.builtIn':
@@ -753,6 +771,10 @@ export const en = {
     'Use Tesseract anyway',
   'localAi.backToOcria':
     'Back to OCRia-nano',
+  'localAi.wizardDownloading':
+    'Downloading. Setup goes on once OCR is ready; embeddings may finish later in the background.',
+  'localAi.embeddingsInBackground':
+    'OCR is ready. Embeddings keep downloading in the background and turn on by themselves.',
   'localAi.notices':
     'Also downloaded, under open-source licences with nothing to accept: LiteParse, Tesseract and its language data (Apache 2.0), llama.cpp and ONNX Runtime (MIT).',
   'localAi.download':
