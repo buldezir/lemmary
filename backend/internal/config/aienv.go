@@ -136,6 +136,12 @@ func AIEnvFromEnv() (AIEnv, error) {
 	if err != nil {
 		return AIEnv{}, err
 	}
+	// Before the licence check: on a managed instance the provider is not
+	// offered at all, which is the answer worth giving.
+	if managed && (aiprovider.BuiltIn(ocr.SDK) || aiprovider.BuiltIn(embedding.SDK)) {
+		return AIEnv{}, fmt.Errorf("%s=1 cannot use %s: the built-in provider is not offered on a managed instance",
+			EnvManaged, aiprovider.SDKLemmaryLocalAI)
+	}
 	if env.LocalAILicences, err = parseLocalAI(ocr, embedding, llm.EmbeddingModel); err != nil {
 		return AIEnv{}, err
 	}
@@ -275,8 +281,10 @@ func parseOCR(llm aiprovider.ProviderSpec) (aiprovider.ProviderSpec, error) {
 	if err := missingAddress(EnvOCRSDK, sdk, EnvOCRBaseURL, baseURL); err != nil {
 		return aiprovider.ProviderSpec{}, err
 	}
+	// OCRia-nano reads scans far better than Tesseract; its licence still has
+	// to be named in LOCAL_AI_ACCEPT_LICENCES, which parseLocalAI checks.
 	if aiprovider.BuiltIn(sdk) && model == "" {
-		model = localai.ModelTesseract
+		model = localai.ModelOCRiaNano
 	}
 	if aiprovider.RequiresOCRModel(sdk) && model == "" {
 		if sdk == llm.SDK {
@@ -472,10 +480,6 @@ func (e AIEnv) validateManaged() error {
 	}
 	if e.Providers.LLM.Model == "" {
 		return fmt.Errorf("%s=1 requires %s", EnvManaged, EnvAIModel)
-	}
-	if aiprovider.BuiltIn(e.Providers.OCR.SDK) || aiprovider.BuiltIn(e.Providers.Embedding.SDK) {
-		return fmt.Errorf("%s=1 cannot use %s: the built-in provider is not offered on a managed instance",
-			EnvManaged, aiprovider.SDKLemmaryLocalAI)
 	}
 	return nil
 }

@@ -55,10 +55,10 @@ LiteParse читает собственный текстовый слой PDF, �
 
 ```bash
 OCR_SDK=lemmary_local_ai
-OCR_MODEL=tesseract                     # или ocria-nano
+OCR_MODEL=ocria-nano                    # по умолчанию; или tesseract
 AI_EMBEDDING_SDK=lemmary_local_ai
 AI_EMBEDDING_MODEL=embeddinggemma-300m
-LOCAL_AI_ACCEPT_LICENCES=gemma          # gemma, ocria или обе
+LOCAL_AI_ACCEPT_LICENCES=gemma,ocria    # gemma, ocria или обе
 ```
 
 `LOCAL_AI_ACCEPT_LICENCES` — это ваше принятие [лицензий](#licences), оно

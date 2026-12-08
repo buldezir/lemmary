@@ -53,10 +53,10 @@ the first boot:
 
 ```bash
 OCR_SDK=lemmary_local_ai
-OCR_MODEL=tesseract                     # or ocria-nano
+OCR_MODEL=ocria-nano                    # the default; or tesseract
 AI_EMBEDDING_SDK=lemmary_local_ai
 AI_EMBEDDING_MODEL=embeddinggemma-300m
-LOCAL_AI_ACCEPT_LICENCES=gemma          # gemma, ocria, or both
+LOCAL_AI_ACCEPT_LICENCES=gemma,ocria    # gemma, ocria, or both
 ```
 
 `LOCAL_AI_ACCEPT_LICENCES` is your acceptance of [the licences](#licences),

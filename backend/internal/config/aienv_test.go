@@ -555,13 +555,15 @@ func TestLemmaryEngineFromTheEnvironment(t *testing.T) {
 	for name, tc := range map[string]struct {
 		vars    map[string]string
 		wantErr string
+		wantOCR string
 	}{
 		"not as the language model": {vars: map[string]string{EnvAISDK: aiprovider.SDKLemmaryLocalAI}, wantErr: EnvAISDK},
-		"OCR defaults to Tesseract, which needs no licence": {vars: map[string]string{EnvOCRSDK: aiprovider.SDKLemmaryLocalAI}},
-		"OCRia-nano without its licence": {vars: map[string]string{EnvOCRSDK: aiprovider.SDKLemmaryLocalAI, EnvOCRModel: "ocria-nano"},
+		"OCR defaults to OCRia-nano, whose licence must be accepted": {vars: map[string]string{EnvOCRSDK: aiprovider.SDKLemmaryLocalAI},
 			wantErr: EnvLocalAILicences + "=ocria"},
-		"OCRia-nano with it": {vars: map[string]string{EnvOCRSDK: aiprovider.SDKLemmaryLocalAI, EnvOCRModel: "ocria-nano",
-			EnvLocalAILicences: "ocria"}},
+		"OCRia-nano by default, licence accepted": {vars: map[string]string{EnvOCRSDK: aiprovider.SDKLemmaryLocalAI,
+			EnvLocalAILicences: "ocria"}, wantOCR: "ocria-nano"},
+		"Tesseract needs no licence": {vars: map[string]string{EnvOCRSDK: aiprovider.SDKLemmaryLocalAI, EnvOCRModel: "tesseract"},
+			wantOCR: "tesseract"},
 		"a model it does not have": {vars: map[string]string{EnvOCRSDK: aiprovider.SDKLemmaryLocalAI, EnvOCRModel: "lightonocr-2"},
 			wantErr: "tesseract, ocria-nano"},
 		"embeddings without the Gemma terms": {vars: map[string]string{EnvAIEmbeddingSDK: aiprovider.SDKLemmaryLocalAI,
@@ -590,8 +592,11 @@ func TestLemmaryEngineFromTheEnvironment(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if tc.vars[EnvOCRSDK] != "" && (!env.Providers.OCR.Configured() || env.Providers.OCRModel() == "") {
+			if tc.vars[EnvOCRSDK] != "" && !env.Providers.OCR.Configured() {
 				t.Fatalf("OCR spec %+v is not seedable", env.Providers.OCR)
+			}
+			if tc.wantOCR != "" && env.Providers.OCRModel() != tc.wantOCR {
+				t.Fatalf("OCR model = %q, want %q", env.Providers.OCRModel(), tc.wantOCR)
 			}
 		})
 	}
