@@ -155,9 +155,11 @@ WORKDIR /app
 # The app runs as this user, not root — the entrypoint drops privileges after
 # adopting any pre-existing volume. pb_data is created here so a fresh named
 # volume inherits its ownership instead of being initialised root-owned.
+# local_ai stays empty: the built-in Local AI provider downloads its binaries
+# and models into it on demand (LOCAL_AI_DIR), outside pb_data.
 RUN groupadd --system --gid 1000 app \
     && useradd --system --uid 1000 --gid 1000 --no-create-home app \
-    && mkdir -p /app/pb_data && chown app:app /app/pb_data
+    && mkdir -p /app/pb_data /app/local_ai && chown app:app /app/pb_data /app/local_ai
 COPY --from=backend-builder /app/backend/lemmary /app/lemmary
 COPY --from=frontend-builder /app/public /app/public
 COPY scripts/docker-entrypoint.sh /app/docker-entrypoint.sh

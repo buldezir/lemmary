@@ -16,6 +16,7 @@ import (
 	"lemmary/backend/internal/fulltext"
 	"lemmary/backend/internal/imapimport"
 	"lemmary/backend/internal/limits"
+	"lemmary/backend/internal/localai"
 	"lemmary/backend/internal/mailsink"
 	"lemmary/backend/internal/metrics"
 	"lemmary/backend/internal/ngxapi"
@@ -81,7 +82,10 @@ func Register(app *pocketbase.PocketBase, rt *config.Runtime, publicDir string, 
 	if config.IngestIMAPEnabledFromEnv() {
 		imapScanner = imapimport.New(app, rt)
 	}
-	appapi.Register(app, rt, ft, lim, badLimitKeys, backfill, gate, ingestDir != "", imapScanner, config.FeedbackURLFromEnv())
+	// The OCR and embedding factories reach it through localai.Current.
+	localAI := localai.FromEnv()
+	localai.Use(localAI)
+	appapi.Register(app, rt, ft, lim, badLimitKeys, backfill, gate, ingestDir != "", imapScanner, config.FeedbackURLFromEnv(), localAI)
 	// After config.RegisterHooks, so the settings singleton and env-seeded
 	// providers exist by the time an account is minted.
 	appapi.RegisterAdminBootstrap(app)

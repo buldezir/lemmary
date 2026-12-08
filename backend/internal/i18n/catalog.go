@@ -1,6 +1,30 @@
 package i18n
 
 var catalog = map[string]map[string]string{
+	"Accept the model's licence before downloading it.": {
+		"de": "Akzeptieren Sie die Lizenz des Modells, bevor Sie es herunterladen.",
+		"ru": "Примите лицензию модели, прежде чем её скачивать.",
+	},
+	"Choose a Lemmary Local AI provider.": {
+		"de": "Wählen Sie einen Lemmary-Local-AI-Anbieter.",
+		"ru": "Выберите провайдера Lemmary Local AI.",
+	},
+	"Failed to read the accepted licences.": {
+		"de": "Die akzeptierten Lizenzen konnten nicht gelesen werden.",
+		"ru": "Не удалось прочитать принятые лицензии.",
+	},
+	"Failed to record the accepted licence.": {
+		"de": "Die akzeptierte Lizenz konnte nicht gespeichert werden.",
+		"ru": "Не удалось сохранить принятие лицензии.",
+	},
+	"Unknown licence.": {
+		"de": "Unbekannte Lizenz.",
+		"ru": "Неизвестная лицензия.",
+	},
+	"Unknown Local AI model.": {
+		"de": "Unbekanntes Local-AI-Modell.",
+		"ru": "Неизвестная модель Local AI.",
+	},
 	"%s is limited to %d characters.": {
 		"de": "%s ist auf %d Zeichen begrenzt.",
 		"ru": "%s: не более %d символов.",

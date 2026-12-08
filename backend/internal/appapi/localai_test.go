@@ -1,0 +1,122 @@
+package appapi
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/pocketbase/pocketbase/core"
+
+	"lemmary/backend/internal/aiprovider"
+	"lemmary/backend/internal/config"
+	"lemmary/backend/internal/localai"
+	"lemmary/backend/internal/testpb"
+)
+
+// One licensed fake model on a test server, so a download costs nothing.
+func fakeLocalAI(t *testing.T) *localai.Manager {
+	t.Helper()
+	body := []byte("weights")
+	sum := sha256.Sum256(body)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(body) }))
+	t.Cleanup(srv.Close)
+	prevAssets, prevModels := localai.Assets, localai.Models
+	localai.Assets = []localai.Asset{{ID: "w", Dir: "w", Licence: localai.LicenceGemma, Files: []localai.File{
+		{URL: "https://example.org/w.gguf", Size: int64(len(body)), SHA256: hex.EncodeToString(sum[:]), Path: "w.gguf"},
+	}}}
+	localai.Models = []localai.Model{{Job: localai.JobEmbed, ID: localai.ModelEmbeddingGemma, Assets: []string{"w"}}}
+	t.Cleanup(func() { localai.Assets, localai.Models = prevAssets, prevModels })
+	return localai.New(t.TempDir(), srv.URL, 1)
+}
+
+func localAIProvider(t *testing.T, app core.App) string {
+	t.Helper()
+	if err := config.EnsureDefaults(app, config.AIEnv{}); err != nil {
+		t.Fatal(err)
+	}
+	collection, err := app.FindCollectionByNameOrId(aiprovider.CollectionName)
+	if err != nil {
+		t.Fatal(err)
+	}
+	record := core.NewRecord(collection)
+	record.Set("sdk", aiprovider.SDKLemmaryLocalAI)
+	record.Set("alias", "Local")
+	if err := app.Save(record); err != nil {
+		t.Fatal(err)
+	}
+	return record.Id
+}
+
+func postLocalAI(t *testing.T, app core.App, h func(*core.RequestEvent) error, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	users, err := app.FindCollectionByNameOrId("users")
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin := core.NewRecord(users)
+	admin.SetEmail("admin@example.com")
+	rec := httptest.NewRecorder()
+	e := &core.RequestEvent{App: app, Auth: admin}
+	e.Response = rec
+	e.Request = httptest.NewRequest(http.MethodPost, "/api/app/local-ai/x", strings.NewReader(body))
+	if err := h(e); err != nil {
+		t.Fatal(err)
+	}
+	return rec
+}
+
+func TestLocalAIInstallWaitsForTheLicenceThenBinds(t *testing.T) {
+	app := testpb.Open(t)
+	m := fakeLocalAI(t)
+	id := localAIProvider(t, app)
+	install := `{"provider_id":"` + id + `","job":"embed","model":"embeddinggemma-300m"}`
+
+	if rec := postLocalAI(t, app, handlePostLocalAIInstall(app, m), install); rec.Code != http.StatusConflict {
+		t.Fatalf("install without consent = %d %s, want 409", rec.Code, rec.Body)
+	}
+	if st := m.Status()[0]; st.State != localai.StateAbsent {
+		t.Fatalf("a refused install still downloaded: %+v", st)
+	}
+
+	if rec := postLocalAI(t, app, handlePostLocalAIAccept(app, m), `{"licence":"gemma"}`); rec.Code != http.StatusOK {
+		t.Fatalf("accept = %d %s", rec.Code, rec.Body)
+	}
+	if rec := postLocalAI(t, app, handlePostLocalAIInstall(app, m), install); rec.Code != http.StatusAccepted {
+		t.Fatalf("install = %d %s, want 202", rec.Code, rec.Body)
+	}
+
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		settings, err := app.FindRecordById(config.CollectionName, config.SingletonID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if settings.GetString("embedding_provider_id") == id {
+			if got := settings.GetString("embedding_model"); got != localai.ModelEmbeddingGemma {
+				t.Fatalf("bound model %q", got)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("never bound; status %+v", m.Status())
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if !m.Ready(localai.JobEmbed, localai.ModelEmbeddingGemma) {
+		t.Fatal("bound before the model was ready")
+	}
+}
+
+func TestLocalAIInstallRefusesAnotherProvider(t *testing.T) {
+	app := testpb.Open(t)
+	m := fakeLocalAI(t)
+	localAIProvider(t, app)
+	rec := postLocalAI(t, app, handlePostLocalAIInstall(app, m), `{"provider_id":"nope","job":"embed","model":"embeddinggemma-300m"}`)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400", rec.Code)
+	}
+}

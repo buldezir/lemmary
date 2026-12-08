@@ -13,6 +13,7 @@ import (
 	"lemmary/backend/internal/fulltext"
 	"lemmary/backend/internal/imapimport"
 	"lemmary/backend/internal/limits"
+	"lemmary/backend/internal/localai"
 	"lemmary/backend/internal/models"
 	"lemmary/backend/internal/pdfsplit"
 	"lemmary/backend/internal/remoteimport"
@@ -49,6 +50,7 @@ func Register(
 	imapScanner *imapimport.Scanner,
 	// Empty when FEEDBACK_ENABLED is off.
 	feedbackURL string,
+	localAI *localai.Manager,
 ) {
 	RegisterAppName(app)
 	registerRecordHooks(app)
@@ -130,6 +132,7 @@ func Register(
 			g.POST("/providers/{id}/chatgpt/device", bindAdmin(handleChatGPTDeviceStart(app, rt)))
 			g.POST("/providers/{id}/chatgpt/device/poll", bindAdmin(handleChatGPTDevicePoll(app, rt)))
 			g.DELETE("/providers/{id}/chatgpt", bindAdmin(handleChatGPTSignOut(app, rt)))
+			registerLocalAIRoutes(g, app, rt, localAI)
 			g.POST("/duplicates/scan", bindAdmin(handlePostDuplicatesScan(app, rt)))
 			if imapScanner != nil {
 				g.GET("/ingest/imap/scan", bindAdmin(handleGetIMAPBackfill(imapScanner)))
