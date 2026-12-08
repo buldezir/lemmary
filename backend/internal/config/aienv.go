@@ -132,6 +132,11 @@ func AIEnvFromEnv() (AIEnv, error) {
 	if err != nil {
 		return AIEnv{}, err
 	}
+	// The embedding binding is seeded from the language model's spec; a
+	// defaulted model has to reach it too.
+	if llm.EmbeddingModel == "" {
+		llm.EmbeddingModel = embedding.Model
+	}
 	webSearch, err := parseWebSearch()
 	if err != nil {
 		return AIEnv{}, err
@@ -340,6 +345,10 @@ func parseEmbedding(llm aiprovider.ProviderSpec) (aiprovider.ProviderSpec, error
 			"%s=%q cannot serve embeddings (want one of %s)",
 			EnvAIEmbeddingSDK, sdk, strings.Join(aiprovider.EnvEmbeddingSDKs(), ", "))
 	}
+	// The built-in provider has one embedding model, so there is nothing to ask.
+	if aiprovider.BuiltIn(sdk) && model == "" {
+		model = localai.ModelEmbeddingGemma
+	}
 	if model == "" {
 		return aiprovider.ProviderSpec{}, fmt.Errorf(
 			"%s=%q needs %s; without it the provider is created and nothing binds to it",
@@ -407,8 +416,8 @@ func parseLocalAI(ocr, embedding aiprovider.ProviderSpec, embeddingModel string)
 		for _, l := range model.Licences() {
 			if !slices.Contains(accepted, l) {
 				terms, _ := localai.FindTerms(l)
-				return nil, fmt.Errorf("%s=%s needs %s=%s: %s is under licence terms only an admin can accept (%s); listing %s there accepts them",
-					seeded.modelVar, seeded.model, EnvLocalAILicences, l, seeded.model, terms.URL, l)
+				return nil, fmt.Errorf("%s=%s with model %s needs %s=%s: listing it there accepts the model's licence terms (%s)",
+					seeded.sdkVar, seeded.spec.SDK, seeded.model, EnvLocalAILicences, l, terms.URL)
 			}
 		}
 	}

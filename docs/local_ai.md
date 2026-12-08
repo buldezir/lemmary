@@ -54,8 +54,7 @@ the first boot:
 ```bash
 OCR_SDK=lemmary_local_ai
 OCR_MODEL=ocria-nano                    # the default; or tesseract
-AI_EMBEDDING_SDK=lemmary_local_ai
-AI_EMBEDDING_MODEL=embeddinggemma-300m
+AI_EMBEDDING_SDK=lemmary_local_ai          # EmbeddingGemma, its one model
 LOCAL_AI_ACCEPT_LICENCES=gemma,ocria    # gemma, ocria, or both
 ```
 

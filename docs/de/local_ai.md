@@ -59,8 +59,7 @@ Umgebung vorbelegen:
 ```bash
 OCR_SDK=lemmary_local_ai
 OCR_MODEL=ocria-nano                    # Standard; oder tesseract
-AI_EMBEDDING_SDK=lemmary_local_ai
-AI_EMBEDDING_MODEL=embeddinggemma-300m
+AI_EMBEDDING_SDK=lemmary_local_ai          # EmbeddingGemma, sein einziges Modell
 LOCAL_AI_ACCEPT_LICENCES=gemma,ocria    # gemma, ocria oder beide
 ```
 

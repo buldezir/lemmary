@@ -554,8 +554,9 @@ func TestLemmaryEngineFromTheEnvironment(t *testing.T) {
 	base := map[string]string{EnvAIAPIKey: "sk-test", EnvAIModel: "some-model"}
 	for name, tc := range map[string]struct {
 		vars    map[string]string
-		wantErr string
-		wantOCR string
+		wantErr       string
+		wantOCR       string
+		wantEmbedding string
 	}{
 		"not as the language model": {vars: map[string]string{EnvAISDK: aiprovider.SDKLemmaryLocalAI}, wantErr: EnvAISDK},
 		"OCR defaults to OCRia-nano, whose licence must be accepted": {vars: map[string]string{EnvOCRSDK: aiprovider.SDKLemmaryLocalAI},
@@ -569,7 +570,11 @@ func TestLemmaryEngineFromTheEnvironment(t *testing.T) {
 		"embeddings without the Gemma terms": {vars: map[string]string{EnvAIEmbeddingSDK: aiprovider.SDKLemmaryLocalAI,
 			EnvAIEmbeddingModel: "embeddinggemma-300m"}, wantErr: EnvLocalAILicences + "=gemma"},
 		"embeddings with them": {vars: map[string]string{EnvAIEmbeddingSDK: aiprovider.SDKLemmaryLocalAI,
-			EnvAIEmbeddingModel: "embeddinggemma-300m", EnvLocalAILicences: " Gemma , ocria"}},
+			EnvAIEmbeddingModel: "embeddinggemma-300m", EnvLocalAILicences: " Gemma , ocria"}, wantEmbedding: "embeddinggemma-300m"},
+		"its only embedding model needs no naming": {vars: map[string]string{EnvAIEmbeddingSDK: aiprovider.SDKLemmaryLocalAI,
+			EnvLocalAILicences: "gemma"}, wantEmbedding: "embeddinggemma-300m"},
+		"nor to be named to need its licence": {vars: map[string]string{EnvAIEmbeddingSDK: aiprovider.SDKLemmaryLocalAI},
+			wantErr: EnvLocalAILicences + "=gemma"},
 		"an unknown licence":  {vars: map[string]string{EnvLocalAILicences: "gemma,mit"}, wantErr: `"mit"`},
 		"not when managed": {vars: map[string]string{EnvManaged: "1", EnvOCRSDK: aiprovider.SDKLemmaryLocalAI},
 			wantErr: "managed"},
@@ -594,6 +599,9 @@ func TestLemmaryEngineFromTheEnvironment(t *testing.T) {
 			}
 			if tc.vars[EnvOCRSDK] != "" && !env.Providers.OCR.Configured() {
 				t.Fatalf("OCR spec %+v is not seedable", env.Providers.OCR)
+			}
+			if tc.wantEmbedding != "" && env.Providers.LLM.EmbeddingModel != tc.wantEmbedding {
+				t.Fatalf("embedding model = %q, want %q", env.Providers.LLM.EmbeddingModel, tc.wantEmbedding)
 			}
 			if tc.wantOCR != "" && env.Providers.OCRModel() != tc.wantOCR {
 				t.Fatalf("OCR model = %q, want %q", env.Providers.OCRModel(), tc.wantOCR)
