@@ -175,18 +175,19 @@ func (m *Manager) Status() []AssetStatus {
 }
 
 // Install downloads every asset of the model that is not ready yet, in the
-// background, and then calls done with the first failure or nil. An asset
-// already downloading is waited for rather than fetched twice.
+// background, and then calls done with the first failure or nil. One failed
+// asset does not stop the others, so a retry fetches only what failed. An
+// asset already downloading is waited for rather than fetched twice.
 func (m *Manager) Install(model Model, done func(error)) {
 	go func() {
-		var err error
+		var first error
 		for _, id := range model.Assets {
-			if err = m.ensure(id); err != nil {
-				break
+			if err := m.ensure(id); err != nil && first == nil {
+				first = err
 			}
 		}
 		if done != nil {
-			done(err)
+			done(first)
 		}
 	}()
 }

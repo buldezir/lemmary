@@ -869,6 +869,7 @@ export const ru: Catalog = {
     'Также скачиваются, под открытыми лицензиями без принятия: LiteParse, Tesseract и его языковые данные (Apache 2.0), llama.cpp и ONNX Runtime (MIT).',
   'localAi.download':
     'Скачать и настроить',
+  'localAi.waiting': 'Ожидает',
   'localAi.ready':
     'Готово',
   'localAi.failed':

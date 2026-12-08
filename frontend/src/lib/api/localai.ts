@@ -83,6 +83,7 @@ export function assetsFor(status: LocalAIStatus, models: { job: LocalAIJob; id: 
   return status.assets.filter((asset) => ids.has(asset.id))
 }
 
+/** Whole megabytes, but never 0 for something that is not empty. */
 export function formatMB(bytes: number) {
-  return `${Math.max(1, Math.round(bytes / 1e6))} MB`
+  return `${bytes > 0 ? Math.max(1, Math.round(bytes / 1e6)) : 0} MB`
 }

@@ -790,6 +790,7 @@ export const de: Catalog = {
     'Ebenfalls heruntergeladen, unter Open-Source-Lizenzen ohne Zustimmung: LiteParse, Tesseract und seine Sprachdaten (Apache 2.0), llama.cpp und ONNX Runtime (MIT).',
   'localAi.download':
     'Herunterladen und einrichten',
+  'localAi.waiting': 'Wartet',
   'localAi.ready':
     'Bereit',
   'localAi.failed':

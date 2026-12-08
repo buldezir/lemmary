@@ -25,6 +25,7 @@ describe('assetsFor', () => {
 
   it('never shows a non-empty download as 0 MB', () => {
     expect(formatMB(18_383)).toBe('1 MB')
+    expect(formatMB(0)).toBe('0 MB')
     expect(formatMB(333_590_944)).toBe('334 MB')
   })
 })

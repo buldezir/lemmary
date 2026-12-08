@@ -255,3 +255,28 @@ func TestFromEnvDefaultsOutsideTheImage(t *testing.T) {
 		t.Fatalf("dir = %q, want it made absolute", got)
 	}
 }
+
+// A model whose first asset fails still downloads the rest, so a retry has
+// only the failed one left to fetch.
+func TestInstallCarriesOnPastAFailedAsset(t *testing.T) {
+	body := []byte("weights")
+	m, _ := serveAssets(t, map[string][]byte{"ok.bin": body}, Asset{ID: "missing", Dir: "missing", Files: []File{
+		{URL: "https://example.org/gone.tar.gz", Size: 10, SHA256: sum([]byte("x")), Strip: "x/"},
+	}})
+	Assets = append(Assets, Asset{ID: "ok", Dir: "ok", Files: []File{
+		{URL: "https://example.org/ok.bin", Size: int64(len(body)), SHA256: sum(body), Path: "ok.bin"},
+	}})
+	Models[0].Assets = []string{"missing", "ok"}
+
+	err := install(t, m)
+	if err == nil || !strings.Contains(err.Error(), "gone.tar.gz") {
+		t.Fatalf("err = %v, want the failed asset's", err)
+	}
+	states := map[string]string{}
+	for _, s := range m.Status() {
+		states[s.ID] = s.State
+	}
+	if states["missing"] != StateError || states["ok"] != StateReady {
+		t.Fatalf("states = %v, want missing failed and ok installed", states)
+	}
+}

@@ -757,6 +757,7 @@ export const en = {
     'Also downloaded, under open-source licences with nothing to accept: LiteParse, Tesseract and its language data (Apache 2.0), llama.cpp and ONNX Runtime (MIT).',
   'localAi.download':
     'Download and set up',
+  'localAi.waiting': 'Waiting',
   'localAi.ready':
     'Ready',
   'localAi.failed':

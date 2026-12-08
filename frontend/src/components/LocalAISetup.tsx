@@ -243,7 +243,9 @@ export function LocalAISetup({
                   ? t('localAi.ready')
                   : asset.state === 'error'
                     ? t('localAi.failed')
-                    : `${formatMB(asset.done)} / ${formatMB(asset.size)}`}
+                    : asset.state === 'absent'
+                      ? t('localAi.waiting')
+                      : `${formatMB(asset.done)} / ${formatMB(asset.size)}`}
               </span>
             </span>
             <progress
