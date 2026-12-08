@@ -33,6 +33,9 @@ Sprache findet ein Dokument, das in einer anderen geschrieben ist.
    überspringen Sie Embeddings und suchen Sie nur nach Stichworten. OCR:
    Akzeptieren Sie die OCRia-nano-Lizenz für das bessere Modell, verwenden Sie
    Tesseract oder belassen Sie OCR bei dem Anbieter, auf dem es bereits läuft.
+   Wer Tesseract wählt, wird noch einmal gefragt und sieht, was es kostet: Es ist
+   schneller, übersieht auf Scans aber weit mehr Wörter (siehe
+   [Geschwindigkeit und Ressourcen](#speed-and-resources)).
    Die Open-Source-Teile (LiteParse, Tesseract und seine Sprachdaten, llama.cpp,
    ONNX Runtime) erfordern keine Zustimmung.
 4. **Download.** Jede Datei zeigt ihren Fortschritt. Sie können die Einrichtung

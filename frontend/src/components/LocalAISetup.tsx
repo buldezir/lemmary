@@ -42,7 +42,7 @@ export function LocalAISetup({
   onClose: () => void
 }) {
   const [status, setStatus] = useState<LocalAIStatus | null>(null)
-  const [step, setStep] = useState<'intro' | 'choose' | 'progress'>(manage ? 'choose' : 'intro')
+  const [step, setStep] = useState<'intro' | 'choose' | 'confirm' | 'progress'>(manage ? 'choose' : 'intro')
   // Null until chosen: a licence is accepted by picking it, never by default.
   const [embedChoice, setEmbed] = useState<'gemma' | 'skip' | 'keep' | null>(null)
   const [ocrChoice, setOcr] = useState<'ocria' | 'tesseract' | 'keep' | null>(null)
@@ -88,8 +88,14 @@ export function LocalAISetup({
     ocrChoice ??
     (jobs.here.ocr === OCRIA ? 'ocria' : jobs.elsewhere.ocr ? 'keep' : 'tesseract')
 
-  async function start(event?: FormEvent) {
+  // confirmed is set once the admin has seen what Tesseract costs, and by a
+  // retry, which repeats a choice already made.
+  async function start(event?: FormEvent, confirmed = false) {
     event?.preventDefault()
+    if (ocr === 'tesseract' && jobs.here.ocr !== TESSERACT && !confirmed) {
+      setStep('confirm')
+      return
+    }
     const next: Choice[] = []
     if (embed === 'gemma') next.push({ job: 'embed', id: EMBEDDING_MODEL })
     if (ocr !== 'keep') next.push({ job: 'ocr', id: ocr === 'ocria' ? OCRIA : TESSERACT })
@@ -196,6 +202,32 @@ export function LocalAISetup({
     )
   }
 
+  if (step === 'confirm') {
+    return (
+      <div className="flex flex-col gap-3 text-sm">
+        <p className="font-medium text-ink">{t('localAi.tesseractTitle')}</p>
+        <p className="text-ink-muted">{t('localAi.tesseractQuality')}</p>
+        <p className="text-ink-muted">{t('localAi.tesseractSpeed')}</p>
+        <p className={fieldHintClassName}>{t('localAi.tesseractLater')}</p>
+        {error && <p className="text-madder">{error}</p>}
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button
+            variant="secondary"
+            onClick={() => {
+              setOcr('ocria')
+              setStep('choose')
+            }}
+          >
+            {t('localAi.backToOcria')}
+          </Button>
+          <Button disabled={busy} onClick={() => void start(undefined, true)}>
+            {t('localAi.tesseractAnyway')}
+          </Button>
+        </div>
+      </div>
+    )
+  }
+
   const assets = assetsFor(status, chosen)
   const done = chosen.every((c) => status.models.some((m) => m.job === c.job && m.id === c.id && m.ready))
   const failed = assets.some((a) => a.state === 'error')
@@ -230,7 +262,7 @@ export function LocalAISetup({
       {error && <p className="text-madder">{error}</p>}
       <div className="flex justify-end gap-2">
         {failed && (
-          <Button variant="secondary" disabled={busy} onClick={() => void start()}>
+          <Button variant="secondary" disabled={busy} onClick={() => void start(undefined, true)}>
             {t('common.retry')}
           </Button>
         )}

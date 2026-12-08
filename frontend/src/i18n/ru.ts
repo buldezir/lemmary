@@ -853,6 +853,18 @@ export const ru: Catalog = {
     'Оставить эмбеддинги на {name}',
   'localAi.keepOcr':
     'Оставить OCR на {name}',
+  'localAi.tesseractTitle':
+    'Использовать Tesseract вместо OCRia-nano?',
+  'localAi.tesseractQuality':
+    'Tesseract заметно хуже распознаёт сканы. На 23 немецких счетах, отсканированных с разрешением 200 dpi, он сохранил 78% слов против 99,8% у OCRia-nano, а при 120 dpi — 68% против 97%. Слово, пропущенное при распознавании, пропадает и из поиска, извлечения и чата.',
+  'localAi.tesseractSpeed':
+    'Зато он быстрее — около 0,6 с на страницу против 1,2 с на четырёх ядрах, — меньше по объёму загрузки и не требует лицензии.',
+  'localAi.tesseractLater':
+    'Позже можно переключиться через «Управлять» у провайдера; уже распознанные документы сохранят текст, пока их не обработают заново.',
+  'localAi.tesseractAnyway':
+    'Всё равно использовать Tesseract',
+  'localAi.backToOcria':
+    'Вернуться к OCRia-nano',
   'localAi.notices':
     'Также скачиваются, под открытыми лицензиями без принятия: LiteParse, Tesseract и его языковые данные (Apache 2.0), llama.cpp и ONNX Runtime (MIT).',
   'localAi.download':

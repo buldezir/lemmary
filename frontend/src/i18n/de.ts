@@ -774,6 +774,18 @@ export const de: Catalog = {
     'Embeddings bei {name} belassen',
   'localAi.keepOcr':
     'OCR bei {name} belassen',
+  'localAi.tesseractTitle':
+    'Tesseract statt OCRia-nano verwenden?',
+  'localAi.tesseractQuality':
+    'Tesseract liest Scans deutlich schlechter. Bei 23 deutschen Rechnungen, gescannt mit 200 dpi, erkannte es 78 % der Wörter, OCRia-nano 99,8 %; bei 120 dpi 68 % gegenüber 97 %. Ein Wort, das die OCR übersieht, fehlt auch in Suche, Extraktion und Chat.',
+  'localAi.tesseractSpeed':
+    'Es ist schneller, etwa 0,6 s pro Seite gegenüber 1,2 s auf vier Kernen, kleiner im Download und braucht keine Lizenz.',
+  'localAi.tesseractLater':
+    'Sie können später über „Verwalten“ beim Anbieter wechseln; bereits gelesene Dokumente behalten ihren Text, bis sie neu verarbeitet werden.',
+  'localAi.tesseractAnyway':
+    'Trotzdem Tesseract verwenden',
+  'localAi.backToOcria':
+    'Zurück zu OCRia-nano',
   'localAi.notices':
     'Ebenfalls heruntergeladen, unter Open-Source-Lizenzen ohne Zustimmung: LiteParse, Tesseract und seine Sprachdaten (Apache 2.0), llama.cpp und ONNX Runtime (MIT).',
   'localAi.download':

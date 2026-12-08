@@ -30,6 +30,8 @@ finds a document written in another.
 3. **Licences.** Embeddings: accept the Gemma Terms of Use, or skip embeddings
    and search by keyword alone. OCR: accept the OCRia-nano licence for the
    better model, use Tesseract, or keep OCR on the provider it already runs on.
+   Choosing Tesseract asks once more, with what it costs: it is faster but
+   misses far more words on scans (see [Speed and resources](#speed-and-resources)).
    The open-source parts (LiteParse, Tesseract and its language data, llama.cpp,
    ONNX Runtime) need nothing accepted.
 4. **Download.** Each file shows its progress. You can close the setup: the

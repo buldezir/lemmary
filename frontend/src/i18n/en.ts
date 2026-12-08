@@ -741,6 +741,18 @@ export const en = {
     'Keep embeddings on {name}',
   'localAi.keepOcr':
     'Keep OCR on {name}',
+  'localAi.tesseractTitle':
+    'Use Tesseract instead of OCRia-nano?',
+  'localAi.tesseractQuality':
+    'Tesseract reads scans noticeably worse. On 23 German invoices scanned at 200 dpi it kept 78% of the words, against 99.8% for OCRia-nano, and at 120 dpi 68% against 97%. A word OCR misses is missing from search, extraction and chat as well.',
+  'localAi.tesseractSpeed':
+    'It is faster, about 0.6 s a page against 1.2 s on four cores, smaller to download, and needs no licence.',
+  'localAi.tesseractLater':
+    'You can switch later with Manage on the provider; documents already read keep their text until they are reprocessed.',
+  'localAi.tesseractAnyway':
+    'Use Tesseract anyway',
+  'localAi.backToOcria':
+    'Back to OCRia-nano',
   'localAi.notices':
     'Also downloaded, under open-source licences with nothing to accept: LiteParse, Tesseract and its language data (Apache 2.0), llama.cpp and ONNX Runtime (MIT).',
   'localAi.download':
