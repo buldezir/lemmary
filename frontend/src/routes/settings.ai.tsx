@@ -54,6 +54,7 @@ export function SettingsAIPage() {
   )
   const {
     form,
+    saved,
     loading,
     error,
     status,
@@ -91,7 +92,7 @@ export function SettingsAIPage() {
       <ProvidersBlock
         providers={providers ?? []}
         onChanged={reloadProviders}
-        bindings={form}
+        bindings={saved ?? form}
         onBindingsChanged={reloadSettings}
       />
 

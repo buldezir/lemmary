@@ -6,6 +6,7 @@ import { createSetupAdmin, getSetupStatus, type SetupStatus } from '../lib/api/m
 import {
   canEmbedProvider,
   createAIProvider,
+  updateAIProvider,
   isBuiltInProvider,
   isLLMProvider,
   listAIProviders,
@@ -427,12 +428,15 @@ export function SetupWizard({ appName, accent, initialStatus, onComplete }: Setu
       if (!apiKey.trim()) {
         throw new Error(t('setupWizard.enterKey'))
       }
-      await createAIProvider({
-        sdk,
-        alias: sdkAliasDefault(sdk),
-        base_url: baseURL.trim(),
-        api_key: apiKey.trim(),
-      })
+      // A retry after a failure past the create updates the row it made
+      // instead of being refused for its alias.
+      const existing = (await listAIProviders()).find((item) => item.sdk === sdk)
+      const row = { base_url: baseURL.trim(), api_key: apiKey.trim() }
+      if (existing) {
+        await updateAIProvider(existing.id, row)
+      } else {
+        await createAIProvider({ sdk, alias: sdkAliasDefault(sdk), ...row })
+      }
       setProviders(await listAIProviders())
       setApiKey('')
       const next = await refreshStatus()

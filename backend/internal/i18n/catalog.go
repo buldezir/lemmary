@@ -9,6 +9,10 @@ var catalog = map[string]map[string]string{
 		"de": "Die Lemmary Engine ist bereits hinzugefügt. Wählen Sie stattdessen bei ihr „Verwalten“.",
 		"ru": "Lemmary Engine уже добавлен. Вместо этого выберите у него «Управлять».",
 	},
+	"Unassign this provider from every job before switching it to Lemmary Engine.": {
+		"de": "Lösen Sie diesen Anbieter von allen Aufgaben, bevor Sie ihn auf die Lemmary Engine umstellen.",
+		"ru": "Прежде чем переключить этого провайдера на Lemmary Engine, отвяжите его от всех задач.",
+	},
 	"Lemmary Engine is not set up for this. Open Admin → AI → Providers and choose Manage on it.": {
 		"de": "Die Lemmary Engine ist dafür nicht eingerichtet. Öffnen Sie Admin → KI → Anbieter und wählen Sie dort „Verwalten“.",
 		"ru": "Lemmary Engine для этого не настроен. Откройте «Админ-панель → ИИ → Провайдеры» и выберите «Управлять».",
@@ -33,8 +37,12 @@ var catalog = map[string]map[string]string{
 		"de": "Unbekannte Lizenz.",
 		"ru": "Неизвестная лицензия.",
 	},
+	"%s is not available on this CPU architecture yet.": {
+		"de": "%s ist für diese CPU-Architektur noch nicht verfügbar.",
+		"ru": "%s пока недоступна для этой архитектуры процессора.",
+	},
 	"Unknown Lemmary Engine model.": {
-		"de": "Unbekanntes Local-AI-Modell.",
+		"de": "Unbekanntes Lemmary-Engine-Modell.",
 		"ru": "Неизвестная модель Lemmary Engine.",
 	},
 	"%s is limited to %d characters.": {

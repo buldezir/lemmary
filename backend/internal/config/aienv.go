@@ -413,6 +413,9 @@ func parseLocalAI(ocr, embedding aiprovider.ProviderSpec, embeddingModel string)
 			return nil, fmt.Errorf("%s=%q has no model %q for %s (want one of %s)", seeded.sdkVar, seeded.spec.SDK,
 				seeded.model, seeded.modelVar, strings.Join(localModelIDs(seeded.job), ", "))
 		}
+		if err := model.Unavailable(); err != nil {
+			return nil, fmt.Errorf("%s=%s: %w", seeded.sdkVar, seeded.spec.SDK, err)
+		}
 		for _, l := range model.Licences() {
 			if !slices.Contains(accepted, l) {
 				terms, _ := localai.FindTerms(l)

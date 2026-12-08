@@ -111,6 +111,9 @@ func handlePostLocalAIInstall(app core.App, m *localai.Manager) func(*core.Reque
 		if !ok {
 			return writeError(e, http.StatusBadRequest, "Unknown Lemmary Engine model.")
 		}
+		if err := model.Unavailable(); err != nil {
+			return writeBadRequest(e, err)
+		}
 		for _, l := range model.Licences() {
 			accepted, err := localai.Accepted(app, l)
 			if err != nil {
@@ -141,21 +144,23 @@ func bindLocalAI(app core.App, providerID string, model localai.Model) error {
 	if err != nil || p == nil || p.SDK != aiprovider.SDKLemmaryLocalAI {
 		return nil
 	}
-	settings, err := app.FindRecordById(config.CollectionName, config.SingletonID)
-	if err != nil {
-		return err
-	}
-	switch model.Job {
-	case localai.JobOCR:
-		settings.Set("ocr_provider_id", providerID)
-		settings.Set("ocr_model", model.ID)
-	case localai.JobEmbed:
-		if settings.GetString("embedding_provider_id") == providerID && settings.GetString("embedding_model") == model.ID {
-			return nil
+	return app.RunInTransaction(func(txApp core.App) error {
+		settings, err := txApp.FindRecordById(config.CollectionName, config.SingletonID)
+		if err != nil {
+			return err
 		}
-		settings.Set("embedding_provider_id", providerID)
-		settings.Set("embedding_model", model.ID)
-		settings.Set("embedding_dims", 0)
-	}
-	return app.Save(settings)
+		switch model.Job {
+		case localai.JobOCR:
+			settings.Set("ocr_provider_id", providerID)
+			settings.Set("ocr_model", model.ID)
+		case localai.JobEmbed:
+			if settings.GetString("embedding_provider_id") == providerID && settings.GetString("embedding_model") == model.ID {
+				return nil
+			}
+			settings.Set("embedding_provider_id", providerID)
+			settings.Set("embedding_model", model.ID)
+			settings.Set("embedding_dims", 0)
+		}
+		return txApp.Save(settings)
+	})
 }

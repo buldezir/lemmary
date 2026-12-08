@@ -9,6 +9,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 )
 
 // markInstalled writes the markers an install leaves, without downloading.
@@ -52,6 +53,9 @@ func TestFakeLlamaServer(t *testing.T) {
 	}
 	if mode == "crash" {
 		os.Exit(3)
+	}
+	if mode == "slow" {
+		time.Sleep(time.Second)
 	}
 	port := ""
 	for i, a := range os.Args {
@@ -113,5 +117,19 @@ func TestSupervisorRefusesWhenNotInstalled(t *testing.T) {
 	m := New(t.TempDir(), "", 1)
 	if _, err := m.embedder().address(context.Background()); !errors.Is(err, ErrNotInstalled) {
 		t.Fatalf("err = %v, want ErrNotInstalled", err)
+	}
+}
+
+func TestSupervisorStartOutlivesAnImpatientCaller(t *testing.T) {
+	m := fakeLlama(t, "slow")
+	s := m.embedder()
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	if _, err := s.address(ctx); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err = %v, want the caller's deadline", err)
+	}
+	addr, err := s.address(context.Background())
+	if err != nil || s.failures != 0 || !healthy(context.Background(), addr) {
+		t.Fatalf("the start was cut short by the first caller: %v (failures %d)", err, s.failures)
 	}
 }

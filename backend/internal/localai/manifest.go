@@ -3,6 +3,8 @@ package localai
 import (
 	_ "embed"
 	"runtime"
+
+	"lemmary/backend/internal/i18n"
 )
 
 // Job is what an installed model does.
@@ -122,10 +124,9 @@ func assetsFor(arch string) []Asset {
 	if arch == "arm64" {
 		llama = File{Size: 18251747, SHA256: "a0044b8783d3683da36f96312547c96e4b4be559998e374926d2272f9a436cce",
 			URL: "https://github.com/ggml-org/llama.cpp/releases/download/" + llamaBuild + "/llama-" + llamaBuild + "-bin-ubuntu-arm64.tar.gz"}
-		// ponytail: placeholder until the runtime-lit workflow publishes the
-		// arm64 tarball; install fails its checksum until then.
-		lit = File{Size: 0, SHA256: "0000000000000000000000000000000000000000000000000000000000000000",
-			URL: "https://github.com/buldezir/lemmary/releases/download/runtime-lit-v" + litVersion + "/lit-" + litVersion + "-linux-arm64.tar.gz"}
+		// ponytail: unpublished until the runtime-lit workflow builds the arm64
+		// tarball; with no checksum, the OCR models are refused here until then.
+		lit = File{URL: "https://github.com/buldezir/lemmary/releases/download/runtime-lit-v" + litVersion + "/lit-" + litVersion + "-linux-arm64.tar.gz"}
 		ort = File{Size: 10332381, SHA256: "5317505e2da99be65f8e2775ba3c2afd6d2961fd78aba1bd8f56159f48820c78",
 			URL:   "https://github.com/microsoft/onnxruntime/releases/download/v" + ortVersion + "/onnxruntime-linux-aarch64-" + ortVersion + ".tgz",
 			Strip: "onnxruntime-linux-aarch64-" + ortVersion + "/lib/"}
@@ -222,6 +223,20 @@ func FindTerms(id Licence) (Terms, bool) {
 		}
 	}
 	return Terms{}, false
+}
+
+// Unavailable is why a model cannot be installed on this architecture, or nil:
+// a file with no pinned checksum is not published for it.
+func (m Model) Unavailable() error {
+	for _, id := range m.Assets {
+		a, _ := findAsset(id)
+		for _, f := range a.Files {
+			if f.SHA256 == "" {
+				return i18n.Errorf("%s is not available on this CPU architecture yet.", m.ID)
+			}
+		}
+	}
+	return nil
 }
 
 // Licences a model needs, in asset order.

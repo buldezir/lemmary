@@ -258,7 +258,7 @@ func handlePatchProvider(app core.App, rt *config.Runtime) func(*core.RequestEve
 		switched := false
 		if req.SDK != nil {
 			sdk = strings.TrimSpace(*req.SDK)
-			if refused, err := refuseProviderSDKSwitch(e, app, rt, record.Id, sdk); refused {
+			if refused, err := refuseProviderSDKSwitch(e, app, rt, record, sdk); refused {
 				return err
 			}
 			switched = sdk != record.GetString("sdk")
@@ -292,14 +292,18 @@ func handlePatchProvider(app core.App, rt *config.Runtime) func(*core.RequestEve
 	}
 }
 
-func refuseProviderSDKSwitch(e *core.RequestEvent, app core.App, rt *config.Runtime, providerID, sdk string) (bool, error) {
+func refuseProviderSDKSwitch(e *core.RequestEvent, app core.App, rt *config.Runtime, record *core.Record, sdk string) (bool, error) {
+	providerID := record.Id
 	if !aiprovider.ValidSDK(sdk) {
 		return true, writeError(e, http.StatusBadRequest, invalidSDKMessage())
 	}
 	if refused, err := refuseSecondBuiltIn(e, app, sdk, providerID); refused {
 		return true, err
 	}
-	if aiprovider.IsLLM(sdk) && aiprovider.CanEmbed(sdk) && aiprovider.CanOCR(sdk) && aiprovider.CanWebSearch(sdk) {
+	// The built-in models are installed and bound from Manage, so a row bound
+	// to another SDK's models must not become one.
+	toBuiltIn := aiprovider.BuiltIn(sdk) && record.GetString("sdk") != sdk
+	if !toBuiltIn && aiprovider.IsLLM(sdk) && aiprovider.CanEmbed(sdk) && aiprovider.CanOCR(sdk) && aiprovider.CanWebSearch(sdk) {
 		return false, nil
 	}
 	// A failed settings lookup must not skip these guards: a bound provider could
@@ -308,6 +312,9 @@ func refuseProviderSDKSwitch(e *core.RequestEvent, app core.App, rt *config.Runt
 	if err != nil {
 		app.Logger().Error("provider patch: settings lookup failed", "error", err)
 		return true, writeError(e, http.StatusInternalServerError, "Failed to verify provider usage.")
+	}
+	if toBuiltIn && aiprovider.ReferencedBySettings(settings, providerID) {
+		return true, writeError(e, http.StatusConflict, "Unassign this provider from every job before switching it to Lemmary Engine.")
 	}
 	if !aiprovider.IsLLM(sdk) && boundTo(settings, providerID, llmBindingFields...) {
 		return true, writeErrorf(e, http.StatusConflict, "Provider is bound to extraction or research and must stay an LLM SDK (%s).", strings.Join(aiprovider.LLMSDKs(), ", "))

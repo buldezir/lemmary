@@ -182,6 +182,12 @@ func (m *Manager) Status() []AssetStatus {
 // asset does not stop the others, so a retry fetches only what failed. An
 // asset already downloading is waited for rather than fetched twice.
 func (m *Manager) Install(model Model, done func(error)) {
+	if err := model.Unavailable(); err != nil {
+		if done != nil {
+			done(err)
+		}
+		return
+	}
 	m.mu.Lock()
 	if m.installing[model.Job] == nil {
 		m.installing[model.Job] = map[string]int{}
@@ -264,7 +270,7 @@ func (m *Manager) addDone(id string, n int64) {
 
 // install builds the asset in a sibling directory and renames it into place, so
 // a failure halfway leaves the previous install, or nothing, but never a mix.
-func (m *Manager) install(a Asset) error {
+func (m *Manager) install(a Asset) (err error) {
 	final := m.path(a.Dir)
 	staging := final + ".partial"
 	if err := os.RemoveAll(staging); err != nil {
@@ -274,13 +280,30 @@ func (m *Manager) install(a Asset) error {
 		return err
 	}
 	defer os.RemoveAll(staging)
-	for _, f := range a.Files {
-		src, err := m.fetch(a.ID, f)
+	// Verified downloads leave downloads/ only once the asset is in place: a
+	// failure moves the plain files back, so a retry, or an air-gapped seed,
+	// does not need them again.
+	var moved [][2]string
+	var archives []string
+	defer func() {
 		if err != nil {
-			return err
+			for _, mv := range moved {
+				_ = os.Rename(mv[1], mv[0])
+			}
 		}
-		if err := place(src, staging, f); err != nil {
-			return err
+	}()
+	for _, f := range a.Files {
+		src, ferr := m.fetch(a.ID, f)
+		if ferr != nil {
+			return ferr
+		}
+		if perr := place(src, staging, f); perr != nil {
+			return perr
+		}
+		if f.Path != "" {
+			moved = append(moved, [2]string{src, filepath.Join(staging, f.Path)})
+		} else {
+			archives = append(archives, src)
 		}
 	}
 	if err := os.WriteFile(filepath.Join(staging, markerFile), []byte(a.fingerprint()+"\n"), 0o644); err != nil {
@@ -289,7 +312,13 @@ func (m *Manager) install(a Asset) error {
 	if err := os.RemoveAll(final); err != nil {
 		return err
 	}
-	return os.Rename(staging, final)
+	if err := os.Rename(staging, final); err != nil {
+		return err
+	}
+	for _, src := range archives {
+		_ = os.Remove(src)
+	}
+	return nil
 }
 
 // fetch returns a verified copy of f in downloads/. A file already there with
@@ -397,7 +426,7 @@ func place(src, staging string, f File) error {
 	if err := untar(src, filepath.Join(staging, f.Into), f.Strip, f.Keep); err != nil {
 		return fmt.Errorf("unpack %s: %w", filepath.Base(src), err)
 	}
-	return os.Remove(src)
+	return nil
 }
 
 func untar(src, dst, strip string, keep []string) error {
@@ -450,7 +479,7 @@ func extract(r io.Reader, hdr *tar.Header, rel, dst string) error {
 	case tar.TypeDir:
 		return os.MkdirAll(target, 0o755)
 	case tar.TypeSymlink:
-		if !filepath.IsLocal(filepath.Join(filepath.Dir(rel), hdr.Linkname)) {
+		if filepath.IsAbs(hdr.Linkname) || !filepath.IsLocal(filepath.Join(filepath.Dir(rel), hdr.Linkname)) {
 			return fmt.Errorf("link %q leaves the directory", hdr.Name)
 		}
 		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {

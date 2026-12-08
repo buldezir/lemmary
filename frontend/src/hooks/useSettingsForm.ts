@@ -31,10 +31,13 @@ export function useSettingsForm<T extends object>(pick: (settings: AppSettings) 
     pickRef.current = pick
   })
 
+  const savedRef = useRef<T | null>(null)
   useEffect(() => {
     if (!data) return
     const picked = pickRef.current(data)
-    setForm(picked)
+    const before = savedRef.current
+    setForm((current) => keepEdits(current, before, picked))
+    savedRef.current = picked
     setSaved(picked)
   }, [data])
 
@@ -80,6 +83,7 @@ export function useSettingsForm<T extends object>(pick: (settings: AppSettings) 
       const settings = await updateAppSettings(patch)
       const picked = pickRef.current(settings)
       setForm(picked)
+      savedRef.current = picked
       setSaved(picked)
       setSuccess(t('useSettingsForm.saved'))
     } catch (err) {
@@ -92,6 +96,8 @@ export function useSettingsForm<T extends object>(pick: (settings: AppSettings) 
 
   return {
     form,
+    /** The values as last loaded or saved, for what reads the server's state. */
+    saved,
     loading,
     /** Set by a tab that refuses its own values before calling save. */
     error: error || loadError,
@@ -104,4 +110,17 @@ export function useSettingsForm<T extends object>(pick: (settings: AppSettings) 
     /** Re-reads the record, for a tab whose values the server changed itself. */
     reload,
   }
+}
+
+/**
+ * A re-read of the record takes the server's value for every field the admin
+ * has not touched, and keeps the ones edited and not yet saved.
+ */
+export function keepEdits<T extends object>(current: T | null, before: T | null, next: T): T {
+  if (!current || !before) return next
+  const merged = { ...next }
+  for (const key of Object.keys(next) as (keyof T)[]) {
+    if (JSON.stringify(current[key]) !== JSON.stringify(before[key])) merged[key] = current[key]
+  }
+  return merged
 }

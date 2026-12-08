@@ -38,7 +38,9 @@ const (
 
 // supervisor runs llama-server on a loopback port, started on first use and
 // restarted on the next one after it dies, with a growing pause after each
-// failed start so a broken install does not fork in a loop.
+// failed start so a broken install does not fork in a loop. A start runs on its
+// own, so a caller that gives up waiting neither kills it nor counts a failure,
+// and the lock is not held while the model loads.
 type supervisor struct {
 	m      *Manager
 	logger *slog.Logger
@@ -47,8 +49,16 @@ type supervisor struct {
 	cmd       *exec.Cmd
 	exited    chan struct{}
 	addr      string
+	starting  *startAttempt
 	failures  int
 	nextStart time.Time
+}
+
+type startAttempt struct {
+	done    chan struct{}
+	addr    string
+	err     error
+	stopped bool
 }
 
 func (m *Manager) embedder() *supervisor {
@@ -97,6 +107,9 @@ func (m *Manager) StopEmbeddings() {
 	s := m.embedder()
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.starting != nil {
+		s.starting.stopped = true
+	}
 	s.stopLocked()
 }
 
@@ -104,33 +117,72 @@ func (s *supervisor) address(ctx context.Context) (string, error) {
 	if !s.m.Ready(JobEmbed, ModelEmbeddingGemma) {
 		return "", ErrNotInstalled
 	}
+	addr, a, err := s.attempt()
+	if a == nil {
+		return addr, err
+	}
+	select {
+	case <-a.done:
+		return a.addr, a.err
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+}
+
+// attempt returns the running server's address, or the start under way,
+// beginning one when nothing runs.
+func (s *supervisor) attempt() (string, *startAttempt, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.starting != nil {
+		return "", s.starting, nil
+	}
 	if s.cmd != nil {
 		select {
 		case <-s.exited:
 			s.logger.Warn("llama-server exited; restarting it")
 			s.cmd = nil
 		default:
-			return s.addr, nil
+			return s.addr, nil, nil
 		}
 	}
 	if wait := time.Until(s.nextStart); wait > 0 {
-		return "", fmt.Errorf("llama-server failed to start; next attempt in %s", wait.Round(time.Second))
+		return "", nil, fmt.Errorf("llama-server failed to start; next attempt in %s", wait.Round(time.Second))
 	}
-	if err := s.start(ctx); err != nil {
-		s.failures++
-		s.nextStart = time.Now().Add(min(time.Duration(1<<min(s.failures, 9))*time.Second, llamaBackoffMax))
-		return "", err
-	}
-	s.failures = 0
-	return s.addr, nil
+	a := &startAttempt{done: make(chan struct{})}
+	s.starting = a
+	go s.run(a)
+	return "", a, nil
 }
 
-func (s *supervisor) start(ctx context.Context) error {
+func (s *supervisor) run(a *startAttempt) {
+	cmd, err := s.start(a)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch {
+	case cmd != nil && s.cmd != cmd:
+		err = errors.New("llama-server was stopped while starting")
+	case err == nil:
+		s.failures = 0
+		a.addr = s.addr
+	default:
+		if cmd != nil {
+			s.stopLocked()
+		}
+		s.failures++
+		s.nextStart = time.Now().Add(min(time.Duration(1<<min(s.failures, 9))*time.Second, llamaBackoffMax))
+	}
+	a.err = err
+	s.starting = nil
+	close(a.done)
+}
+
+// start launches llama-server and waits for it to answer, returning the
+// process it launched, if any.
+func (s *supervisor) start(a *startAttempt) (*exec.Cmd, error) {
 	port, err := freePort()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	llama, _ := findAsset("llama")
 	gemma, _ := findAsset("embeddinggemma")
@@ -145,11 +197,11 @@ func (s *supervisor) start(ctx context.Context) error {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	out, err := cmd.StdoutPipe()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	cmd.Stderr = cmd.Stdout
 	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("start llama-server: %w", err)
+		return nil, fmt.Errorf("start llama-server: %w", err)
 	}
 	exited := make(chan struct{})
 	go s.log(out)
@@ -157,22 +209,26 @@ func (s *supervisor) start(ctx context.Context) error {
 		_ = cmd.Wait()
 		close(exited)
 	}()
-	s.cmd, s.exited, s.addr = cmd, exited, net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+	s.mu.Lock()
+	s.cmd, s.exited, s.addr = cmd, exited, addr
+	if a.stopped {
+		s.stopLocked()
+	}
+	s.mu.Unlock()
 
-	ctx, cancel := context.WithTimeout(ctx, llamaStartTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), llamaStartTimeout)
 	defer cancel()
 	for {
-		if healthy(ctx, s.addr) {
-			s.logger.Info("llama-server started", "addr", s.addr, "threads", s.m.threads)
-			return nil
+		if healthy(ctx, addr) {
+			s.logger.Info("llama-server started", "addr", addr, "threads", s.m.threads)
+			return cmd, nil
 		}
 		select {
 		case <-exited:
-			s.cmd = nil
-			return errors.New("llama-server exited while starting; see the log")
+			return cmd, errors.New("llama-server exited while starting; see the log")
 		case <-ctx.Done():
-			s.stopLocked()
-			return fmt.Errorf("llama-server did not become ready: %w", ctx.Err())
+			return cmd, fmt.Errorf("llama-server did not become ready: %w", ctx.Err())
 		case <-time.After(200 * time.Millisecond):
 		}
 	}
