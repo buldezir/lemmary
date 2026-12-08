@@ -42,8 +42,11 @@ type LimitedConcurrency interface {
 // the chatgpt middleware, which mints a bearer token per request because that
 // SDK's credential expires hourly and cannot be baked into a client. See
 // config.providerCredential.
-func NewFromAIProvider(p aiprovider.Provider, model string, timeout time.Duration, logger *slog.Logger, extra ...option.RequestOption) (Provider, error) {
-	provider, err := newProvider(p, model, timeout, logger, extra...)
+//
+// local is the built-in provider's manager, which only a lemmary_local_ai row
+// reads with.
+func NewFromAIProvider(p aiprovider.Provider, model string, local *localai.Manager, timeout time.Duration, logger *slog.Logger, extra ...option.RequestOption) (Provider, error) {
+	provider, err := newProvider(p, model, local, timeout, logger, extra...)
 	if err != nil {
 		return nil, err
 	}
@@ -52,7 +55,7 @@ func NewFromAIProvider(p aiprovider.Provider, model string, timeout time.Duratio
 	return withMetrics(provider, p.SDK, model), nil
 }
 
-func newProvider(p aiprovider.Provider, model string, timeout time.Duration, logger *slog.Logger, extra ...option.RequestOption) (Provider, error) {
+func newProvider(p aiprovider.Provider, model string, local *localai.Manager, timeout time.Duration, logger *slog.Logger, extra ...option.RequestOption) (Provider, error) {
 	// Asked first, so an SDK that can never read a document says so instead of
 	// complaining about a missing model or key it would have no use for.
 	if !aiprovider.CanOCR(p.SDK) {
@@ -86,7 +89,7 @@ func newProvider(p aiprovider.Provider, model string, timeout time.Duration, log
 			return nil, fmt.Errorf("lemmary_local_ai reads documents with %s or %s, not %q", localai.ModelTesseract, localai.ModelOCRiaNano, model)
 		}
 		logger.Info("using provider", "provider", p.Alias, "sdk", p.SDK, "engine", model)
-		return NewLitProvider(model), nil
+		return NewLitProvider(local, model), nil
 	case aiprovider.SDKOpenAI, aiprovider.SDKAnthropic, aiprovider.SDKOpenRouter, aiprovider.SDKOpenCode, aiprovider.SDKChatGPT:
 		// anthropic, chatgpt and opencode join the metered LLM SDKs here rather
 		// than getting branches of their own: the request is the same multimodal

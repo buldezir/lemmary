@@ -214,7 +214,7 @@ func TestSDKListsMatchTheirPredicates(t *testing.T) {
 		"env llm":       {EnvLLMSDKs(), []string{SDKOpenAI, SDKAnthropic, SDKOpenRouter, SDKMistral, SDKOpenCode}},
 		"env ocr":       {EnvOCRSDKs(), []string{SDKOpenAI, SDKAnthropic, SDKOpenRouter, SDKGoogleVision, SDKMistral, SDKOpenCode, SDKDocling}},
 		"env embedding": {EnvEmbeddingSDKs(), []string{SDKOpenAI, SDKOpenRouter, SDKMistral, SDKLocalEmbeddings}},
-		"web search": {WebSearchSDKs(), []string{SDKTavily}},
+		"web search":    {WebSearchSDKs(), []string{SDKTavily}},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

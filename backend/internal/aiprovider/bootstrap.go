@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/pocketbase/pocketbase/core"
-
 )
 
 // DefaultExtractModel is the fallback when nothing names a model. One copy so

@@ -173,7 +173,7 @@ func handleOCRTest(app core.App, rt *config.Runtime) func(*core.RequestEvent) er
 			if model == "" && cfg.OCRProviderID == p.ID {
 				model = cfg.OCRModel
 			}
-			ocrProvider, providerErr := ocr.NewFromAIProvider(*p, model, cfg.OCRTimeout, app.Logger().With("component", "ocr"))
+			ocrProvider, providerErr := ocr.NewFromAIProvider(*p, model, rt.LocalAI(), cfg.OCRTimeout, app.Logger().With("component", "ocr"))
 			if providerErr != nil {
 				return writeError(e, 400, providerErr.Error())
 			}

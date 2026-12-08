@@ -20,9 +20,9 @@ type LitProvider struct {
 	command func(ctx context.Context, file string) (*exec.Cmd, error)
 }
 
-func NewLitProvider(model string) *LitProvider {
+func NewLitProvider(local *localai.Manager, model string) *LitProvider {
 	return &LitProvider{model: model, command: func(ctx context.Context, file string) (*exec.Cmd, error) {
-		return localai.Current().LitCommand(ctx, model, file)
+		return local.LitCommand(ctx, model, file)
 	}}
 }
 

@@ -24,7 +24,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 )
 
@@ -100,22 +99,6 @@ func FromEnv() *Manager {
 	}
 	threads, _ := strconv.Atoi(strings.TrimSpace(os.Getenv(EnvThreads)))
 	return New(dir, os.Getenv(EnvMirror), threads)
-}
-
-var current atomic.Pointer[Manager]
-
-// Use makes m the manager the OCR and embedding factories reach. They are built
-// from a provider row, far from the wiring, so it is process-wide like the
-// index.
-func Use(m *Manager) { current.Store(m) }
-
-// Current is the manager Use set, or one with no directory, for which nothing
-// is ever ready.
-func Current() *Manager {
-	if m := current.Load(); m != nil {
-		return m
-	}
-	return New("", "", 0)
 }
 
 func (m *Manager) Threads() int { return m.threads }

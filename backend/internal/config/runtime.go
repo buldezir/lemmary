@@ -13,6 +13,7 @@ import (
 	"lemmary/backend/internal/aiprovider"
 	"lemmary/backend/internal/applog"
 	"lemmary/backend/internal/chatgpt"
+	"lemmary/backend/internal/localai"
 	"lemmary/backend/internal/ocr"
 	"lemmary/backend/internal/websearch"
 )
@@ -52,6 +53,11 @@ type Runtime struct {
 	// and a settings save must not throw that away.
 	catalog *aiprovider.Catalog
 
+	// The built-in provider's downloads and processes. Per runtime rather than
+	// process-wide, so two instances in one process (the e2e harness) keep to
+	// their own directories.
+	localAI *localai.Manager
+
 	// Called after every published snapshot, in registration order.
 	onReload []func(core.App, Snapshot)
 }
@@ -79,8 +85,13 @@ func NewRuntime(env AIEnv) *Runtime {
 		// slog's default rather than app.Logger(): this is built before the app
 		// exists, and swapping the logger in later would race every lookup.
 		catalog: aiprovider.NewCatalog(env.ModelCatalogURL, slog.Default().With("component", "ai")),
+		// LOCAL_AI_DIR and friends, read once with the rest of the environment.
+		localAI: localai.FromEnv(),
 	}
 }
+
+// LocalAI is the built-in Lemmary Local AI provider's manager.
+func (r *Runtime) LocalAI() *localai.Manager { return r.localAI }
 
 // ModelCatalog answers how large a model's context window is, for the code that
 // reports a turn against it.
@@ -172,14 +183,14 @@ func (r *Runtime) apply(app core.App, cfg Config) {
 	// Every client is built by the same function an override goes through, in
 	// override.go, so a per-request client is identical but for its model: the
 	// credential handling, middleware and timeouts are not restated here.
-	ocrProvider, err := buildOCR(app, cfg, cfg.OCRProvider, cfg.OCRModel, ocrLogger)
+	ocrProvider, err := buildOCR(app, cfg, r.localAI, cfg.OCRProvider, cfg.OCRModel, ocrLogger)
 	if err != nil {
 		logger.Warn("OCR provider unavailable after settings reload", slog.Any("error", err))
 		ocrProvider = nil
 	}
 	extractor, splitter := buildExtractPair(app, cfg, cfg.ExtractProvider, cfg.ExtractModel, aiLogger)
 	chatter := buildChatter(app, cfg, cfg.ExtractProvider, cfg.ExtractModel, aiLogger)
-	embedder := buildEmbedder(app, cfg, cfg.EmbeddingProvider, cfg.EmbeddingModel, aiLogger)
+	embedder := buildEmbedder(app, cfg, r.localAI, cfg.EmbeddingProvider, cfg.EmbeddingModel, aiLogger)
 	// The general binding. A research turn rebuilds this on the research binding
 	// through WithOverrides; see appapi/search.go.
 	searchAgent := buildSearchAgent(app, cfg, cfg.ExtractProvider, cfg.ExtractModel, aiLogger)

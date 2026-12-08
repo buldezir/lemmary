@@ -17,7 +17,6 @@ import (
 	"lemmary/backend/internal/fulltext"
 	"lemmary/backend/internal/imapimport"
 	"lemmary/backend/internal/limits"
-	"lemmary/backend/internal/localai"
 	"lemmary/backend/internal/mailsink"
 	"lemmary/backend/internal/metrics"
 	"lemmary/backend/internal/ngxapi"
@@ -83,9 +82,7 @@ func Register(app *pocketbase.PocketBase, rt *config.Runtime, publicDir string, 
 	if config.IngestIMAPEnabledFromEnv() {
 		imapScanner = imapimport.New(app, rt)
 	}
-	// The OCR and embedding factories reach it through localai.Current.
-	localAI := localai.FromEnv()
-	localai.Use(localAI)
+	localAI := rt.LocalAI()
 	// llama-server holds ~0.4 GB while it runs, so it runs only while
 	// embeddings are bound to it, and is warmed before the first document.
 	rt.OnReload(func(_ core.App, snap config.Snapshot) {
@@ -99,7 +96,7 @@ func Register(app *pocketbase.PocketBase, rt *config.Runtime, publicDir string, 
 		localAI.StopEmbeddings()
 		return e.Next()
 	})
-	appapi.Register(app, rt, ft, lim, badLimitKeys, backfill, gate, ingestDir != "", imapScanner, config.FeedbackURLFromEnv(), localAI)
+	appapi.Register(app, rt, ft, lim, badLimitKeys, backfill, gate, ingestDir != "", imapScanner, config.FeedbackURLFromEnv())
 	// After config.RegisterHooks, so the settings singleton and env-seeded
 	// providers exist by the time an account is minted.
 	appapi.RegisterAdminBootstrap(app)

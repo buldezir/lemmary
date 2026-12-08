@@ -13,8 +13,8 @@ import (
 
 	"lemmary/backend/internal/aiprovider"
 	"lemmary/backend/internal/config"
-	"lemmary/backend/internal/localai"
 	"lemmary/backend/internal/i18n"
+	"lemmary/backend/internal/localai"
 	"lemmary/backend/internal/strutil"
 )
 
@@ -184,7 +184,12 @@ func handlePatchSettings(app core.App, rt *config.Runtime) func(*core.RequestEve
 			if err != nil {
 				return err
 			}
+			ocrBefore, embeddingBefore := ocrBinding(record), embeddingBinding(record)
 			if err := applySettingsPatch(txApp, record, req); err != nil {
+				patchErr = err
+				return err
+			}
+			if err := checkBuiltInInstalled(txApp, record, rt.LocalAI(), ocrBefore, embeddingBefore); err != nil {
 				patchErr = err
 				return err
 			}
@@ -331,7 +336,6 @@ func applySettingsPatch(app core.App, record *core.Record, req settingsPatchRequ
 	// Read before the write so a change can be detected: switching model or
 	// endpoint invalidates the recorded vector length and every stored vector.
 	embeddingBefore := embeddingBinding(record)
-	ocrBefore := ocrBinding(record)
 	if err := applyBindingsPatch(app, record, req); err != nil {
 		return err
 	}
@@ -357,9 +361,6 @@ func applySettingsPatch(app core.App, record *core.Record, req settingsPatchRequ
 		record.Set("near_duplicate_threshold", *req.NearDuplicateThreshold)
 	}
 	if err := validateBindings(app, record); err != nil {
-		return err
-	}
-	if err := checkBuiltInInstalled(app, record, ocrBefore, embeddingBefore); err != nil {
 		return err
 	}
 	if embeddingBinding(record) != embeddingBefore {
@@ -390,7 +391,7 @@ func ocrBinding(record *core.Record) string {
 // are not downloaded, which would fail every document. Only a changed binding
 // is checked: an install whose volume was lost must not block saving the rest
 // of Settings.
-func checkBuiltInInstalled(app core.App, record *core.Record, ocrBefore, embeddingBefore string) error {
+func checkBuiltInInstalled(app core.App, record *core.Record, local *localai.Manager, ocrBefore, embeddingBefore string) error {
 	for _, b := range []struct {
 		job           localai.Job
 		before, after string
@@ -407,7 +408,7 @@ func checkBuiltInInstalled(app core.App, record *core.Record, ocrBefore, embeddi
 			continue
 		}
 		model := strings.TrimSpace(record.GetString(b.model))
-		if !localai.Current().Ready(b.job, model) {
+		if !local.Ready(b.job, model) {
 			return errInvalid("%s is not installed; set it up with Manage on the Lemmary Local AI provider first", model)
 		}
 	}
