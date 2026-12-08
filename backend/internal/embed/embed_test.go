@@ -238,7 +238,7 @@ func TestEmbedDocumentSendsThePrefixAndStoresItsFingerprint(t *testing.T) {
 		t.Fatal(err)
 	}
 	doc := planTestDocument(t, "Die Rechnung wurde bezahlt.")
-	embedder := &recordingEmbedder{stubEmbedder: stubEmbedder{model: "embeddinggemma-300m"}}
+	embedder := &recordingEmbedder{model: "embeddinggemma-300m"}
 
 	if _, err := EmbedDocument(context.Background(), app, embedder, doc, false, nil); err != nil {
 		t.Fatal(err)

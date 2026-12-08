@@ -101,8 +101,6 @@ func FromEnv() *Manager {
 	return New(dir, os.Getenv(EnvMirror), threads)
 }
 
-func (m *Manager) Threads() int { return m.threads }
-
 func (m *Manager) path(elem ...string) string {
 	return filepath.Join(append([]string{m.dir}, elem...)...)
 }

@@ -2,6 +2,7 @@ package localai
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/http"
 	"os"
@@ -110,7 +111,7 @@ func TestSupervisorBacksOffAfterAFailedStart(t *testing.T) {
 
 func TestSupervisorRefusesWhenNotInstalled(t *testing.T) {
 	m := New(t.TempDir(), "", 1)
-	if _, err := m.embedder().address(context.Background()); err != ErrNotInstalled {
+	if _, err := m.embedder().address(context.Background()); !errors.Is(err, ErrNotInstalled) {
 		t.Fatalf("err = %v, want ErrNotInstalled", err)
 	}
 }

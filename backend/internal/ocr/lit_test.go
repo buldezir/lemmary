@@ -45,7 +45,7 @@ func TestLitFailureNamesWhatLitSaid(t *testing.T) {
 
 func TestLitIsOneDocumentAtATime(t *testing.T) {
 	t.Parallel()
-	var p Provider = withMetrics(NewLitProvider(nil, "tesseract"), "lemmary_local_ai", "tesseract")
+	p := withMetrics(NewLitProvider(nil, "tesseract"), "lemmary_local_ai", "tesseract")
 	limited, ok := p.(LimitedConcurrency)
 	if !ok || limited.MaxConcurrency() != 1 {
 		t.Fatal("the metrics wrapper hides the one-at-a-time limit")
