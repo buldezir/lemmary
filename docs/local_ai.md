@@ -81,7 +81,7 @@ Measured on four cores:
 | Variable | Default | |
 | --- | --- | --- |
 | `LOCAL_AI_THREADS` | the smaller of 4 and the number of cores | CPU threads for OCR and embeddings |
-| `LOCAL_AI_DIR` | `/app/local_ai` | Where the downloads go |
+| `LOCAL_AI_DIR` | `/app/local_ai` in the image, `local_ai` in the working directory elsewhere | Where the downloads go |
 | `LOCAL_AI_MIRROR_URL` | unset | Fetch every download from this origin instead |
 
 `OCR_TIMEOUT_SEC` (90 s) covers about 70 pages with OCRia-nano.

@@ -33,7 +33,8 @@ const (
 	EnvThreads = "LOCAL_AI_THREADS"
 
 	// DefaultDir sits outside pb_data, so the vault, backups and imports never
-	// see it. The Dockerfile creates it empty.
+	// see it. The Dockerfile creates it empty; outside the image, where it does
+	// not exist, the default is local_ai in the working directory instead.
 	DefaultDir = "/app/local_ai"
 
 	StateAbsent      = "absent"
@@ -75,6 +76,11 @@ type AssetStatus struct {
 }
 
 func New(dir, mirror string, threads int) *Manager {
+	// Absolute, because the processes started from it run in a directory of
+	// their own.
+	if abs, err := filepath.Abs(strings.TrimSpace(dir)); err == nil && dir != "" {
+		dir = abs
+	}
 	if threads <= 0 {
 		threads = min(4, runtime.NumCPU())
 	}
@@ -95,7 +101,10 @@ func New(dir, mirror string, threads int) *Manager {
 func FromEnv() *Manager {
 	dir := strings.TrimSpace(os.Getenv(EnvDir))
 	if dir == "" {
-		dir = DefaultDir
+		dir = "local_ai"
+		if fi, err := os.Stat(DefaultDir); err == nil && fi.IsDir() {
+			dir = DefaultDir
+		}
 	}
 	threads, _ := strconv.Atoi(strings.TrimSpace(os.Getenv(EnvThreads)))
 	return New(dir, os.Getenv(EnvMirror), threads)

@@ -235,3 +235,23 @@ func TestManifestIsConsistent(t *testing.T) {
 		}
 	}
 }
+
+// Outside the image /app/local_ai does not exist, and creating it fails for
+// anyone but root: the default is then local_ai beside a `go run` checkout's
+// pb_data. A relative directory is made absolute, since llama-server and lit
+// run in directories of their own.
+func TestFromEnvDefaultsOutsideTheImage(t *testing.T) {
+	if _, err := os.Stat(DefaultDir); err == nil {
+		t.Skip("running inside the image")
+	}
+	t.Chdir(t.TempDir())
+	cwd, _ := os.Getwd()
+	t.Setenv(EnvDir, "")
+	if got := FromEnv().dir; got != filepath.Join(cwd, "local_ai") {
+		t.Fatalf("dir = %q, want local_ai in %s", got, cwd)
+	}
+	t.Setenv(EnvDir, "data/ai")
+	if got := FromEnv().dir; got != filepath.Join(cwd, "data", "ai") {
+		t.Fatalf("dir = %q, want it made absolute", got)
+	}
+}

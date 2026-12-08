@@ -113,7 +113,7 @@ var llamaKeep = []string{
 func assetsFor(arch string) []Asset {
 	llama := File{Size: 22507813, SHA256: "0f282ebb74d49b7ae5f7abec15ec974f9062d29796cc6088d4325bac8232cf92",
 		URL: "https://github.com/ggml-org/llama.cpp/releases/download/" + llamaBuild + "/llama-" + llamaBuild + "-bin-ubuntu-x64.tar.gz"}
-	lit := File{Size: 13078533, SHA256: "7eed30978f17fb3ab955f1d78f3c7f8626df979a6d040dcd33ea44f6e45ad34d",
+	lit := File{Size: 12953202, SHA256: "1e44e0bc7ac2d48dac786b5dda45a61cfce4918bcbb5fed1728dcd733ec6872c",
 		URL: "https://github.com/buldezir/lemmary/releases/download/runtime-lit-v" + litVersion + "/lit-" + litVersion + "-linux-amd64.tar.gz"}
 	ort := File{Size: 11413655, SHA256: "c849e36a1ef3e22d4ff217b9d1ce4a3cf5b9467b975610913ae959ad5b16bdc9",
 		URL:   "https://github.com/microsoft/onnxruntime/releases/download/v" + ortVersion + "/onnxruntime-linux-x64-" + ortVersion + ".tgz",

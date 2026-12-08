@@ -29,9 +29,11 @@ jobs:
           - arch: arm64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
-    # The image's own Debian, so the binary needs no newer glibc than the
-    # image has.
-    container: rust:1-trixie
+    # Debian 12, a release older than the image's 13: glibc is backward
+    # compatible only, so this binary runs in the image, in the dev container
+    # (Debian 12) and on any host at least that new, where one built on 13
+    # needs glibc 2.38.
+    container: rust:1-bookworm
     permissions:
       contents: read
     env:
