@@ -28,6 +28,17 @@ export type LocalAIStatus = {
   licences: { id: LocalAILicence; version: string; url: string; accepted: boolean }[]
 }
 
+/**
+ * What OCR and embeddings are bound to today: the model on this provider, or
+ * the alias of another provider, which the setup then offers to keep.
+ */
+export type LocalJobs = {
+  here: { ocr: string; embedding: string }
+  elsewhere: { ocr: string; embedding: string }
+}
+
+export const NO_JOBS: LocalJobs = { here: { ocr: '', embedding: '' }, elsewhere: { ocr: '', embedding: '' } }
+
 export const EMBEDDING_MODEL = 'embeddinggemma-300m'
 export const TESSERACT = 'tesseract'
 export const OCRIA = 'ocria-nano'

@@ -11,6 +11,7 @@ import (
 	"github.com/openai/openai-go/v3/option"
 
 	"lemmary/backend/internal/aiprovider"
+	"lemmary/backend/internal/localai"
 	"lemmary/backend/internal/metrics"
 )
 
@@ -80,7 +81,13 @@ func newProvider(p aiprovider.Provider, model string, timeout time.Duration, log
 	case aiprovider.SDKMistral:
 		logger.Info("using provider", "provider", p.Alias, "sdk", p.SDK, "model", model)
 		return NewMistralProvider(p.APIKey, model, p.BaseURL, timeout, logger), nil
-	case aiprovider.SDKOpenAI, aiprovider.SDKAnthropic, aiprovider.SDKOpenRouter, aiprovider.SDKOpenCode, aiprovider.SDKChatGPT, aiprovider.SDKLemmaryLocalAI:
+	case aiprovider.SDKLemmaryLocalAI:
+		if model != localai.ModelTesseract && model != localai.ModelOCRiaNano {
+			return nil, fmt.Errorf("lemmary_local_ai reads documents with %s or %s, not %q", localai.ModelTesseract, localai.ModelOCRiaNano, model)
+		}
+		logger.Info("using provider", "provider", p.Alias, "sdk", p.SDK, "engine", model)
+		return NewLitProvider(model), nil
+	case aiprovider.SDKOpenAI, aiprovider.SDKAnthropic, aiprovider.SDKOpenRouter, aiprovider.SDKOpenCode, aiprovider.SDKChatGPT:
 		// anthropic, chatgpt and opencode join the metered LLM SDKs here rather
 		// than getting branches of their own: the request is the same multimodal
 		// chat completion, and what differs -- down to the wire protocol, for

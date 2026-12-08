@@ -20,6 +20,7 @@ import {
 } from '../../lib/api/providers'
 import { docsUrl, t, tNode } from '../../i18n'
 import { ChatGPTSignIn } from '../ChatGPTSignIn'
+import { type LocalJobs } from '../../lib/api/localai'
 import { LocalAIRowProgress, LocalAISetupDialog } from '../LocalAISetup'
 import { ResultNotice } from './SettingsFeedback'
 import { Combobox } from '../Combobox'
@@ -362,7 +363,7 @@ export function ProvidersBlock({
         <LocalAISetupDialog
           provider={setup.provider}
           manage={setup.manage}
-          otherOCR={otherOCR(providers, bindings, setup.provider.id)}
+          jobs={localJobs(providers, bindings, setup.provider.id)}
           onClose={() => {
             setSetup(null)
             setSetupClosed((n) => n + 1)
@@ -389,8 +390,14 @@ function localStatus(item: AIProvider, bindings: LocalBindings) {
   })}`
 }
 
-function otherOCR(providers: AIProvider[], bindings: LocalBindings, id: string) {
-  if (!bindings.ocr_provider_id || bindings.ocr_provider_id === id) return null
-  const bound = providers.find((item) => item.id === bindings.ocr_provider_id)
-  return bound ? { alias: bound.alias } : null
+function localJobs(providers: AIProvider[], bindings: LocalBindings, id: string): LocalJobs {
+  const alias = (bound: string) =>
+    bound && bound !== id ? (providers.find((item) => item.id === bound)?.alias ?? '') : ''
+  return {
+    here: {
+      ocr: bindings.ocr_provider_id === id ? bindings.ocr_model : '',
+      embedding: bindings.embedding_provider_id === id ? bindings.embedding_model : '',
+    },
+    elsewhere: { ocr: alias(bindings.ocr_provider_id), embedding: alias(bindings.embedding_provider_id) },
+  }
 }

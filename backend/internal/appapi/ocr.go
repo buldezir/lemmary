@@ -2,6 +2,7 @@ package appapi
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"github.com/pocketbase/pocketbase/core"
 	"lemmary/backend/internal/aiprovider"
 	"lemmary/backend/internal/config"
+	"lemmary/backend/internal/localai"
 	"lemmary/backend/internal/models"
 	"lemmary/backend/internal/ocr"
 	"lemmary/backend/internal/textextract"
@@ -181,6 +183,9 @@ func handleOCRTest(app core.App, rt *config.Runtime) func(*core.RequestEvent) er
 
 			text, err = ocrProvider.ExtractText(ctx, tmpPath, mimeType)
 			providerName = ocrProvider.Name()
+		}
+		if errors.Is(err, localai.ErrNotInstalled) {
+			return writeBadRequest(e, err)
 		}
 		if err != nil {
 			// Extraction errors can embed server paths and raw upstream response

@@ -12,6 +12,7 @@ import {
   OCRIA,
   TESSERACT,
   type LocalAIJob,
+  type LocalJobs,
   type LocalAIStatus,
 } from '../lib/api/localai'
 import type { AIProvider } from '../lib/api/providers'
@@ -22,11 +23,6 @@ const GEMMA_POLICY = 'https://ai.google.dev/gemma/prohibited_use_policy'
 
 type Choice = { job: LocalAIJob; id: string }
 
-/**
- * Where OCR runs today, when it is not this provider: the setup then offers to
- * leave it there.
- */
-export type OtherOCR = { alias: string } | null
 
 /**
  * Sets up the built-in Lemmary Local AI provider: what will be downloaded,
@@ -35,20 +31,21 @@ export type OtherOCR = { alias: string } | null
  */
 export function LocalAISetup({
   provider,
-  otherOCR,
+  jobs,
   manage,
   onClose,
 }: {
   provider: AIProvider
-  otherOCR: OtherOCR
+  jobs: LocalJobs
   /** Reopened from the provider row: skip the introduction. */
   manage: boolean
   onClose: () => void
 }) {
   const [status, setStatus] = useState<LocalAIStatus | null>(null)
   const [step, setStep] = useState<'intro' | 'choose' | 'progress'>(manage ? 'choose' : 'intro')
-  const [embed, setEmbed] = useState<'gemma' | 'skip'>('gemma')
-  const [ocr, setOcr] = useState<'ocria' | 'tesseract' | 'keep'>(otherOCR ? 'keep' : 'tesseract')
+  // Null until chosen: a licence is accepted by picking it, never by default.
+  const [embedChoice, setEmbed] = useState<'gemma' | 'skip' | 'keep' | null>(null)
+  const [ocrChoice, setOcr] = useState<'ocria' | 'tesseract' | 'keep' | null>(null)
   const [ocriaText, setOcriaText] = useState('')
   const [chosen, setChosen] = useState<Choice[]>([])
   const [busy, setBusy] = useState(false)
@@ -82,6 +79,14 @@ export function LocalAISetup({
 
   const size = (models: Choice[]) => formatMB(assetsFor(status, models).reduce((n, a) => n + a.size, 0))
   const accepted = (id: string) => status.licences.some((l) => l.id === id && l.accepted)
+  // What is already in place is preselected; anything needing a new
+  // acceptance is not.
+  const embed =
+    embedChoice ??
+    (jobs.here.embedding ? 'gemma' : jobs.elsewhere.embedding ? 'keep' : null)
+  const ocr =
+    ocrChoice ??
+    (jobs.here.ocr === OCRIA ? 'ocria' : jobs.elsewhere.ocr ? 'keep' : 'tesseract')
 
   async function start(event?: FormEvent) {
     event?.preventDefault()
@@ -145,9 +150,15 @@ export function LocalAISetup({
           <Radio name="local-ai-embed" checked={embed === 'gemma'} onChange={() => setEmbed('gemma')}>
             {t('localAi.gemmaAccept', { size: size([{ job: 'embed', id: EMBEDDING_MODEL }]) })}
           </Radio>
-          <Radio name="local-ai-embed" checked={embed === 'skip'} onChange={() => setEmbed('skip')}>
-            {t('localAi.gemmaSkip')}
-          </Radio>
+          {jobs.elsewhere.embedding ? (
+            <Radio name="local-ai-embed" checked={embed === 'keep'} onChange={() => setEmbed('keep')}>
+              {t('localAi.keepEmbeddings', { name: jobs.elsewhere.embedding })}
+            </Radio>
+          ) : (
+            <Radio name="local-ai-embed" checked={embed === 'skip'} onChange={() => setEmbed('skip')}>
+              {t('localAi.gemmaSkip')}
+            </Radio>
+          )}
         </fieldset>
         <fieldset className="flex flex-col gap-2">
           <legend className={`${labelTextClassName} mb-1`}>{t('localAi.ocrTitle')}</legend>
@@ -165,9 +176,9 @@ export function LocalAISetup({
           <Radio name="local-ai-ocr" checked={ocr === 'tesseract'} onChange={() => setOcr('tesseract')}>
             {t('localAi.useTesseract', { size: size([{ job: 'ocr', id: TESSERACT }]) })}
           </Radio>
-          {otherOCR && (
+          {jobs.elsewhere.ocr && (
             <Radio name="local-ai-ocr" checked={ocr === 'keep'} onChange={() => setOcr('keep')}>
-              {t('localAi.keepOcr', { name: otherOCR.alias })}
+              {t('localAi.keepOcr', { name: jobs.elsewhere.ocr })}
             </Radio>
           )}
         </fieldset>
@@ -177,7 +188,7 @@ export function LocalAISetup({
           <Button variant="secondary" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button type="submit" disabled={busy}>
+          <Button type="submit" disabled={busy || embed === null}>
             {t('localAi.download')}
           </Button>
         </div>
@@ -204,7 +215,7 @@ export function LocalAISetup({
               </span>
             </span>
             <progress
-              className="h-1.5 w-full accent-oxblood"
+              className="h-1.5 w-full appearance-none [&::-moz-progress-bar]:bg-oxblood [&::-webkit-progress-bar]:bg-line [&::-webkit-progress-value]:bg-oxblood"
               max={asset.size}
               value={asset.state === 'ready' ? asset.size : asset.done}
               aria-label={t(`localAi.asset.${asset.id}` as 'localAi.asset.lit')}

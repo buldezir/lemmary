@@ -770,6 +770,8 @@ export const de: Catalog = {
     'Lizenz akzeptieren und OCRia-nano verwenden ({size})',
   'localAi.useTesseract':
     'Tesseract verwenden ({size})',
+  'localAi.keepEmbeddings':
+    'Embeddings bei {name} belassen',
   'localAi.keepOcr':
     'OCR bei {name} belassen',
   'localAi.notices':

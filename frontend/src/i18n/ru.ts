@@ -849,6 +849,8 @@ export const ru: Catalog = {
     'Принять лицензию и использовать OCRia-nano ({size})',
   'localAi.useTesseract':
     'Использовать Tesseract ({size})',
+  'localAi.keepEmbeddings':
+    'Оставить эмбеддинги на {name}',
   'localAi.keepOcr':
     'Оставить OCR на {name}',
   'localAi.notices':

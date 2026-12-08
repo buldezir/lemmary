@@ -28,6 +28,7 @@ import { getAppSettings, updateAppSettings } from '../lib/api/settings'
 import { docsUrl, t, tNode } from '../i18n'
 import { AppFooter } from './AppFooter'
 import { ChatGPTSignIn } from './ChatGPTSignIn'
+import { NO_JOBS } from '../lib/api/localai'
 import { LocalAISetup } from './LocalAISetup'
 import { Combobox } from './Combobox'
 import { ProviderModelFields } from './ProviderModelFields'
@@ -653,7 +654,7 @@ export function SetupWizard({ appName, accent, initialStatus, onComplete }: Setu
                 <LocalAISetup
                   provider={localProvider}
                   manage={false}
-                  otherOCR={null}
+                  jobs={NO_JOBS}
                   // General AI is still missing, which the manual form adds.
                   onClose={() => {
                     setLocalProvider(null)

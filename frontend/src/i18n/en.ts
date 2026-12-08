@@ -737,6 +737,8 @@ export const en = {
     'Accept the licence and use OCRia-nano ({size})',
   'localAi.useTesseract':
     'Use Tesseract ({size})',
+  'localAi.keepEmbeddings':
+    'Keep embeddings on {name}',
   'localAi.keepOcr':
     'Keep OCR on {name}',
   'localAi.notices':
