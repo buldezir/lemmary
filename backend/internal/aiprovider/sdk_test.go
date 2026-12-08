@@ -209,11 +209,10 @@ func TestSDKListsMatchTheirPredicates(t *testing.T) {
 		"embedding": {EmbeddingSDKs(), []string{SDKOpenAI, SDKOpenRouter, SDKMistral, SDKLocalEmbeddings, SDKLemmaryLocalAI}},
 		"ocr":       {OCRSDKs(), []string{SDKOpenAI, SDKAnthropic, SDKOpenRouter, SDKGoogleVision, SDKMistral, SDKOpenCode, SDKChatGPT, SDKDocling, SDKLemmaryLocalAI}},
 		// The environment lists are the same minus chatgpt, whose credential
-		// is minted by signing in, and the built-in provider, whose licences
-		// are accepted in Admin: neither can be seeded from a file.
+		// is minted by signing in and so cannot be seeded from a file.
 		"env llm":       {EnvLLMSDKs(), []string{SDKOpenAI, SDKAnthropic, SDKOpenRouter, SDKMistral, SDKOpenCode}},
-		"env ocr":       {EnvOCRSDKs(), []string{SDKOpenAI, SDKAnthropic, SDKOpenRouter, SDKGoogleVision, SDKMistral, SDKOpenCode, SDKDocling}},
-		"env embedding": {EnvEmbeddingSDKs(), []string{SDKOpenAI, SDKOpenRouter, SDKMistral, SDKLocalEmbeddings}},
+		"env ocr":       {EnvOCRSDKs(), []string{SDKOpenAI, SDKAnthropic, SDKOpenRouter, SDKGoogleVision, SDKMistral, SDKOpenCode, SDKDocling, SDKLemmaryLocalAI}},
+		"env embedding": {EnvEmbeddingSDKs(), []string{SDKOpenAI, SDKOpenRouter, SDKMistral, SDKLocalEmbeddings, SDKLemmaryLocalAI}},
 		"web search":    {WebSearchSDKs(), []string{SDKTavily}},
 	}
 	for name, tc := range cases {

@@ -46,6 +46,25 @@ accept a licence you skipped.
 On a fresh install, the setup wizard's **On this server** option runs the same
 setup and then asks for the General AI provider.
 
+### From `.env` {#from-env}
+
+The provider can also be seeded from the environment, like the hosted ones, on
+the first boot:
+
+```bash
+OCR_SDK=lemmary_local_ai
+OCR_MODEL=tesseract                     # or ocria-nano
+AI_EMBEDDING_SDK=lemmary_local_ai
+AI_EMBEDDING_MODEL=embeddinggemma-300m
+LOCAL_AI_ACCEPT_LICENCES=gemma          # gemma, ocria, or both
+```
+
+`LOCAL_AI_ACCEPT_LICENCES` is your acceptance of [the licences](#licences),
+recorded like an admin's, and a model whose licence it does not list refuses
+the boot. The first boot binds OCR and embeddings, and the downloads start at
+once. Until OCR's are in, processing waits rather than failing documents.
+Language models are still the `AI_SDK` provider's.
+
 ## Licences
 
 **EmbeddingGemma** is Google's model under the
@@ -93,8 +112,10 @@ Downloads go to `LOCAL_AI_DIR`, outside `pb_data`, so backups, exports and an
 chosen.
 
 Mount a volume there; `docker-compose.yml` does (`local_ai`). Without one, a
-recreated container has lost the files: its jobs stay bound but fail with a
-message pointing at **Manage**, which downloads them again.
+recreated container has lost the files, and downloads them again when it
+starts: on every boot, a model a job is bound to is downloaded if its files are
+missing and its licence was accepted. That also finishes a download a restart
+cut short.
 
 ## Offline installs and mirrors
 

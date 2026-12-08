@@ -303,6 +303,7 @@ export function ActivityPage() {
 
 function holdMessage(hold: QueueHold): string {
   if (hold.hold === 'offline') return t('activity.heldOffline')
+  if (hold.hold === 'installing') return t('activity.heldInstalling')
   return t('activity.heldSchedule', { time: hold.resumes_at ?? '', zone: hold.timezone || 'UTC' })
 }
 

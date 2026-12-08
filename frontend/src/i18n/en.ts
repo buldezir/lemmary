@@ -916,6 +916,8 @@ export const en = {
   'activity.intro':
     'What the pipeline is doing to your documents, and what stopped or went wrong. Recent cancellations and failures stay listed so terminal work is still here to be found.',
   'activity.heldSchedule': 'Processing is paused outside its set hours. It resumes at {time} ({zone}).',
+  'activity.heldInstalling':
+    'Processing is paused while Lemmary Engine downloads its OCR model. It resumes on its own once the download is done.',
   'activity.heldOffline':
     'Processing is paused: the AI server is not answering. It resumes on its own once the server is back.',
   'activity.stopping': 'Stopping...',

@@ -212,9 +212,9 @@ func WebSearchSDKs() []string { return sdksWhere(CanWebSearch) }
 
 // EnvLLMSDKs, EnvOCRSDKs and EnvEmbeddingSDKs name the SDKs AI_SDK, OCR_SDK
 // and AI_EMBEDDING_SDK accept: the binding's SDKs minus the ones whose setup
-// cannot be written down. The environment can carry a key but not a sign-in
-// or a licence acceptance, so naming chatgpt or a built-in provider there would
-// seed a row nobody can complete.
+// cannot be written down. The environment can carry a key, and with
+// LOCAL_AI_ACCEPT_LICENCES a licence acceptance, but not a sign-in, so naming
+// chatgpt there would seed a row nobody can complete.
 func EnvLLMSDKs() []string {
 	return sdksWhere(func(sdk string) bool { return IsLLM(sdk) && EnvConfigurable(sdk) })
 }
@@ -227,7 +227,7 @@ func EnvEmbeddingSDKs() []string {
 	return sdksWhere(func(sdk string) bool { return CanEmbed(sdk) && EnvConfigurable(sdk) })
 }
 
-func EnvConfigurable(sdk string) bool { return !RequiresOAuth(sdk) && !BuiltIn(sdk) }
+func EnvConfigurable(sdk string) bool { return !RequiresOAuth(sdk) }
 
 // ModellessOCRSDKs names the SDKs that read a document without a model, for the
 // error messages that list them. Derived so it cannot drift from

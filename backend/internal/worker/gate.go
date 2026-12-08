@@ -13,12 +13,16 @@ import (
 
 	"lemmary/backend/internal/aiprovider"
 	"lemmary/backend/internal/config"
+	"lemmary/backend/internal/localai"
 )
 
 // What holds the queue, as /meta reports it.
 const (
 	HoldSchedule = "schedule"
 	HoldOffline  = "offline"
+	// HoldInstalling is OCR bound to a built-in model whose files are still
+	// downloading: a document read now would only fail.
+	HoldInstalling = "installing"
 )
 
 const (
@@ -32,6 +36,8 @@ const (
 type Gate struct {
 	app      core.App
 	snapshot func() config.Snapshot
+	// Nil in tests that build a Gate by hand: nothing is ever installing.
+	local *localai.Manager
 
 	// Serializes pings, so a burst of drains asks the server once.
 	mu        sync.Mutex
@@ -40,7 +46,7 @@ type Gate struct {
 }
 
 func NewGate(app core.App, rt *config.Runtime) *Gate {
-	return &Gate{app: app, snapshot: rt.Snapshot}
+	return &Gate{app: app, snapshot: rt.Snapshot, local: rt.LocalAI()}
 }
 
 // Hold names what keeps jobs from starting now, or "" when nothing does. It
@@ -73,6 +79,9 @@ func (g *Gate) status(cfg config.Config) string {
 		return HoldSchedule
 	case cfg.ProcessingPing && g.down.Load():
 		return HoldOffline
+	case g.local != nil && cfg.OCRProvider != nil && aiprovider.BuiltIn(cfg.OCRProvider.SDK) &&
+		g.local.Installing(localai.JobOCR, cfg.OCRModel):
+		return HoldInstalling
 	}
 	return ""
 }

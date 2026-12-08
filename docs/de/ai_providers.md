@@ -115,9 +115,8 @@ Die Alternativen verdienen eine Erwähnung:
   Basis-URL ist die gesamte Konfiguration. Sein SDK-Wert ist `local`.
 - **Lemmary Engine** – OCR und Embeddings, in Lemmary integriert, auf der
   eigenen CPU des Servers, ohne Adresse und ohne API-Schlüssel. Seine Engines und
-  Modelle werden heruntergeladen, sobald ein Admin den Anbieter hinzufügt und ihre
-  Lizenzen akzeptiert; deshalb wird er über Admin eingerichtet und in `.env`
-  abgelehnt. Er hat kein Sprachmodell. Sein SDK-Wert ist `lemmary_local_ai`.
+  Modelle werden heruntergeladen, sobald ihre Lizenzen akzeptiert sind, in Admin
+  oder mit `LOCAL_AI_ACCEPT_LICENCES`. Er hat kein Sprachmodell. Sein SDK-Wert ist `lemmary_local_ai`.
   Siehe [Lemmary Engine](/de/local_ai).
 
 Für eine Installation, bei der kein Dokument den Server verlässt, verwenden Sie
@@ -141,7 +140,7 @@ Einrichtungsassistent fragt danach.
 | `AI_API_KEY` | leer | Sein Zugangsschlüssel. **Ein Schlüssel ist meist die gesamte Konfiguration**: Damit und mit nichts anderem legt die App einen Anbieter an und leitet Extraktion, Chat, Deep Research *und* OCR dorthin. |
 | `AI_MODEL` | `gpt-6-luna` | Das Modell für **Allgemeine KI**: Extraktion, KI fragen, KI-gestützte Suche und das massenhafte Lesen von Dokumenten durch Deep Research. Achten Sie darauf, dass es die unter **Admin** festgelegte Ergebnissprache unterstützt. |
 | `AI_BASE_URL` | der eigene Endpunkt des SDKs | Eine OpenAI-kompatible Basis-URL, für ein Gateway oder einen selbst gehosteten Endpunkt. Lassen Sie sie für `opencode` ungesetzt, dessen eigener Endpunkt `https://opencode.ai/zen/go/v1` ist. |
-| `OCR_SDK` | ungesetzt (OCR läuft über den `AI_SDK`-Anbieter) | Ein separater Anbieter für OCR: `opencode`, `openai`, `anthropic`, `openrouter`, `mistral`, `google_vision` oder `docling` (Local OCR). `local` (Local Embeddings) wird abgelehnt – es bietet nur Embeddings. `chatgpt` und `lemmary_local_ai` lesen Dokumente, werden hier aber ebenfalls abgelehnt: Beim einen erfolgt die Anmeldung über Admin statt über einen Schlüssel, der andere wird dort mit seinen Lizenzen eingerichtet, daher hat die Umgebung nichts, womit sie einen der beiden vorbelegen könnte. Wird dasselbe SDK wie bei `AI_SDK` genannt, werden dessen Schlüssel und Endpunkt wiederverwendet, und nur das Modell ändert sich. |
+| `OCR_SDK` | ungesetzt (OCR läuft über den `AI_SDK`-Anbieter) | Ein separater Anbieter für OCR: `opencode`, `openai`, `anthropic`, `openrouter`, `mistral`, `google_vision`, `docling` (Local OCR) oder `lemmary_local_ai` (Lemmary Engine, Modell standardmäßig `tesseract` oder `ocria-nano`, das `LOCAL_AI_ACCEPT_LICENCES=ocria` braucht). `local` (Local Embeddings) wird abgelehnt – es bietet nur Embeddings. `chatgpt` liest Dokumente, wird hier aber ebenfalls abgelehnt: Die Anmeldung erfolgt über Admin statt über einen Schlüssel, daher hat die Umgebung nichts, womit sie ihn vorbelegen könnte. Wird dasselbe SDK wie bei `AI_SDK` genannt, werden dessen Schlüssel und Endpunkt wiederverwendet, und nur das Modell ändert sich. |
 | `OCR_API_KEY` | `AI_API_KEY`, wenn die SDKs übereinstimmen | Sein Zugangsschlüssel. Erforderlich für ein OCR-SDK, das sich von `AI_SDK` unterscheidet – außer Local OCR (`docling`), hinter dem kein Konto steht. Dort optional, und nur, wenn Sie den Sidecar mit `DOCLING_SERVE_API_KEY` gestartet haben. |
 | `OCR_BASE_URL` | `AI_BASE_URL`, wenn die SDKs übereinstimmen, sonst der eigene Endpunkt des SDKs | Wo sich dieser Anbieter befindet. Für Local OCR (`docling`) ist der Standard `http://docling:5001`. |
 | `OCR_MODEL` | `AI_MODEL`, wenn die SDKs übereinstimmen | Sein Modell. Nicht erforderlich für `google_vision` oder Local OCR (`docling`), die ein Dokument ohne Modell lesen; bei Local OCR nennt es optional stattdessen die OCR-Engine: `rapidocr`, `easyocr`, `tesserocr` oder `tesseract`. |
@@ -163,7 +162,7 @@ immer beschrieben hat, wie ein zweiter Anbieter für eine Aufgabe angegeben wird
 
 | Variable | Standard | Beschreibung |
 | --- | --- | --- |
-| `AI_EMBEDDING_SDK` | ungesetzt (Embeddings laufen über den `AI_SDK`-Anbieter) | Ein separater Anbieter für Embeddings: `openai`, `openrouter`, `mistral` oder `local` (Local Embeddings). Wird dasselbe SDK wie bei `AI_SDK` genannt, werden dessen Schlüssel und Endpunkt wiederverwendet, und nur das Modell ändert sich. `google_vision`, `docling` (Local OCR), `anthropic`, `opencode` und `chatgpt` werden abgelehnt – keines davon hat einen `/embeddings`-Endpunkt –, ebenso `lemmary_local_ai`, das über Admin eingerichtet wird. Erforderlich statt optional, wenn `AI_SDK` eines der letzten drei ist und `AI_EMBEDDING_MODEL` gesetzt ist. |
+| `AI_EMBEDDING_SDK` | ungesetzt (Embeddings laufen über den `AI_SDK`-Anbieter) | Ein separater Anbieter für Embeddings: `openai`, `openrouter`, `mistral`, `local` (Local Embeddings) oder `lemmary_local_ai` (Lemmary Engine: `AI_EMBEDDING_MODEL=embeddinggemma-300m` und `LOCAL_AI_ACCEPT_LICENCES=gemma`). Wird dasselbe SDK wie bei `AI_SDK` genannt, werden dessen Schlüssel und Endpunkt wiederverwendet, und nur das Modell ändert sich. `google_vision`, `docling` (Local OCR), `anthropic`, `opencode` und `chatgpt` werden abgelehnt – keines davon hat einen `/embeddings`-Endpunkt. Erforderlich statt optional, wenn `AI_SDK` eines der letzten drei ist und `AI_EMBEDDING_MODEL` gesetzt ist. |
 | `AI_EMBEDDING_API_KEY` | `AI_API_KEY`, wenn die SDKs übereinstimmen | Sein Zugangsschlüssel. Erforderlich für ein SDK, das sich von `AI_SDK` unterscheidet, **außer Local Embeddings (`local`)**, das keinen benötigt. |
 | `AI_EMBEDDING_BASE_URL` | der eigene Endpunkt des SDKs oder `AI_BASE_URL`, wenn die SDKs übereinstimmen | Wo sich dieser Anbieter befindet. Für Local Embeddings (`local`) ist der Standard `http://embeddings:80/v1`. |
 

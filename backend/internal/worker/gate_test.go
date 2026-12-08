@@ -2,6 +2,8 @@ package worker
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +15,7 @@ import (
 
 	"lemmary/backend/internal/aiprovider"
 	"lemmary/backend/internal/config"
+	"lemmary/backend/internal/localai"
 	"lemmary/backend/internal/models"
 )
 
@@ -266,5 +269,49 @@ func TestASecondHeldFailureCounts(t *testing.T) {
 	runHeldFailure(t, app, job.Id, true)
 	if status := runHeldFailure(t, app, job.Id, true).GetString("status"); status != models.JobStatusFailed {
 		t.Fatalf("second held failure left the job %q, want failed", status)
+	}
+}
+
+// OCR bound to a built-in model that is still downloading holds the queue: a
+// document read now would only fail. Once the download is done it moves again.
+func TestGateHoldsWhileBoundOCRDownloads(t *testing.T) {
+	release := make(chan struct{})
+	body := []byte("tessdata")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		<-release
+		_, _ = w.Write(body)
+	}))
+	t.Cleanup(srv.Close)
+	sum := sha256.Sum256(body)
+	prevAssets, prevModels := localai.Assets, localai.Models
+	localai.Assets = []localai.Asset{{ID: "t", Dir: "t", Files: []localai.File{
+		{URL: "https://example.org/t.bin", Size: int64(len(body)), SHA256: hex.EncodeToString(sum[:]), Path: "t.bin"},
+	}}}
+	localai.Models = []localai.Model{{Job: localai.JobOCR, ID: localai.ModelTesseract, Assets: []string{"t"}}}
+	t.Cleanup(func() { localai.Assets, localai.Models = prevAssets, prevModels })
+
+	m := localai.New(t.TempDir(), srv.URL, 1)
+	cfg := config.Config{
+		ProcessingWindow: config.ProcessingWindow{},
+		OCRProvider:      &aiprovider.Provider{SDK: aiprovider.SDKLemmaryLocalAI},
+		OCRModel:         localai.ModelTesseract,
+	}
+	g := &Gate{snapshot: func() config.Snapshot { return config.Snapshot{Cfg: cfg} }, local: m}
+	if got := g.Status(); got != "" {
+		t.Fatalf("held %q before anything downloads", got)
+	}
+
+	done := make(chan error, 1)
+	model, _ := localai.FindModel(localai.JobOCR, localai.ModelTesseract)
+	m.Install(model, func(err error) { done <- err })
+	if got := g.Status(); got != HoldInstalling {
+		t.Fatalf("status = %q while downloading, want %q", got, HoldInstalling)
+	}
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if got := g.Status(); got != "" {
+		t.Fatalf("still held (%q) after the download", got)
 	}
 }

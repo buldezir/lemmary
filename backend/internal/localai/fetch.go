@@ -55,6 +55,8 @@ type Manager struct {
 	mu       sync.Mutex
 	progress map[string]*progress
 	locks    map[string]*sync.Mutex
+	// installing counts the Install calls under way per model.
+	installing map[Job]map[string]int
 
 	llama *supervisor
 }
@@ -90,10 +92,11 @@ func New(dir, mirror string, threads int) *Manager {
 		// ponytail: one deadline for the largest file (334 MB); a stalled
 		// transfer holds its asset until then. Add a read-idle timeout if that
 		// bites.
-		client:   &http.Client{Timeout: time.Hour},
-		threads:  threads,
-		progress: map[string]*progress{},
-		locks:    map[string]*sync.Mutex{},
+		client:     &http.Client{Timeout: time.Hour},
+		threads:    threads,
+		progress:   map[string]*progress{},
+		locks:      map[string]*sync.Mutex{},
+		installing: map[Job]map[string]int{},
 	}
 }
 
@@ -179,7 +182,18 @@ func (m *Manager) Status() []AssetStatus {
 // asset does not stop the others, so a retry fetches only what failed. An
 // asset already downloading is waited for rather than fetched twice.
 func (m *Manager) Install(model Model, done func(error)) {
+	m.mu.Lock()
+	if m.installing[model.Job] == nil {
+		m.installing[model.Job] = map[string]int{}
+	}
+	m.installing[model.Job][model.ID]++
+	m.mu.Unlock()
 	go func() {
+		defer func() {
+			m.mu.Lock()
+			m.installing[model.Job][model.ID]--
+			m.mu.Unlock()
+		}()
 		var first error
 		for _, id := range model.Assets {
 			if err := m.ensure(id); err != nil && first == nil {
@@ -190,6 +204,13 @@ func (m *Manager) Install(model Model, done func(error)) {
 			done(first)
 		}
 	}()
+}
+
+// Installing reports whether a model's downloads are under way.
+func (m *Manager) Installing(job Job, model string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.installing[job][model] > 0
 }
 
 func (m *Manager) lockFor(id string) *sync.Mutex {

@@ -3,10 +3,12 @@ package config
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
 	"lemmary/backend/internal/aiprovider"
+	"lemmary/backend/internal/localai"
 	"lemmary/backend/internal/strutil"
 )
 
@@ -36,6 +38,11 @@ type AIEnv struct {
 	// Seed-only in both modes; managed mode does not reset these on restart.
 	DeepSearchLanguages string
 	ExtractionPromptVer string
+
+	// LocalAILicences are the built-in provider's licences the operator accepts
+	// in LOCAL_AI_ACCEPT_LICENCES, recorded on every boot. A seeded built-in
+	// model needs its own listed here.
+	LocalAILicences []localai.Licence
 
 	// ModelCatalogURL is where a model's context window is looked up, so a
 	// research turn can be shown against it. Never blank as read from the
@@ -81,6 +88,11 @@ const (
 	EnvWebSearchAPIKey  = "WEB_SEARCH_API_KEY"
 	EnvWebSearchBaseURL = "WEB_SEARCH_BASE_URL"
 
+	// EnvLocalAILicences accepts licences of the built-in provider's models, a
+	// comma-separated list of gemma and ocria. Naming one is the operator
+	// accepting its terms, the way an admin does in the setup.
+	EnvLocalAILicences = "LOCAL_AI_ACCEPT_LICENCES"
+
 	EnvOCRSDK     = "OCR_SDK"
 	EnvOCRAPIKey  = "OCR_API_KEY"
 	EnvOCRBaseURL = "OCR_BASE_URL"
@@ -122,6 +134,9 @@ func AIEnvFromEnv() (AIEnv, error) {
 	}
 	webSearch, err := parseWebSearch()
 	if err != nil {
+		return AIEnv{}, err
+	}
+	if env.LocalAILicences, err = parseLocalAI(ocr, embedding, llm.EmbeddingModel); err != nil {
 		return AIEnv{}, err
 	}
 	env.Providers = aiprovider.Bootstrap{LLM: llm, OCR: ocr, Embedding: embedding, WebSearch: webSearch}
@@ -239,11 +254,6 @@ func parseOCR(llm aiprovider.ProviderSpec) (aiprovider.ProviderSpec, error) {
 			"%s=%q cannot be configured from the environment: it is signed in to from Settings, not given a key (want one of %s)",
 			EnvOCRSDK, sdk, strings.Join(aiprovider.EnvOCRSDKs(), ", "))
 	}
-	if aiprovider.BuiltIn(sdk) {
-		return aiprovider.ProviderSpec{}, fmt.Errorf(
-			"%s=%q cannot be configured from the environment: it is set up in Admin, where its licences are accepted (want one of %s)",
-			EnvOCRSDK, sdk, strings.Join(aiprovider.EnvOCRSDKs(), ", "))
-	}
 
 	// The same SDK is the same endpoint, so reuse the language model credential.
 	if sdk == llm.SDK {
@@ -264,6 +274,9 @@ func parseOCR(llm aiprovider.ProviderSpec) (aiprovider.ProviderSpec, error) {
 	}
 	if err := missingAddress(EnvOCRSDK, sdk, EnvOCRBaseURL, baseURL); err != nil {
 		return aiprovider.ProviderSpec{}, err
+	}
+	if aiprovider.BuiltIn(sdk) && model == "" {
+		model = localai.ModelTesseract
 	}
 	if aiprovider.RequiresOCRModel(sdk) && model == "" {
 		if sdk == llm.SDK {
@@ -314,9 +327,9 @@ func parseEmbedding(llm aiprovider.ProviderSpec) (aiprovider.ProviderSpec, error
 		}
 		return aiprovider.ProviderSpec{}, nil
 	}
-	if !aiprovider.CanEmbed(sdk) || !aiprovider.EnvConfigurable(sdk) {
+	if !aiprovider.CanEmbed(sdk) {
 		return aiprovider.ProviderSpec{}, fmt.Errorf(
-			"%s=%q cannot serve embeddings when configured from the environment (want one of %s)",
+			"%s=%q cannot serve embeddings (want one of %s)",
 			EnvAIEmbeddingSDK, sdk, strings.Join(aiprovider.EnvEmbeddingSDKs(), ", "))
 	}
 	if model == "" {
@@ -348,6 +361,60 @@ func parseEmbedding(llm aiprovider.ProviderSpec) (aiprovider.ProviderSpec, error
 		BaseURL: aiprovider.NormalizeBaseURL(sdk, baseURL),
 		Model:   model,
 	}, nil
+}
+
+// parseLocalAI reads LOCAL_AI_ACCEPT_LICENCES and checks what OCR_SDK and
+// AI_EMBEDDING_SDK name of the built-in provider: a model it has, and the
+// licence that model needs accepted. Refused at boot rather than seeded
+// half-done: a row bound to a model it may never download reads as working.
+func parseLocalAI(ocr, embedding aiprovider.ProviderSpec, embeddingModel string) ([]localai.Licence, error) {
+	var accepted []localai.Licence
+	for part := range strings.SplitSeq(os.Getenv(EnvLocalAILicences), ",") {
+		id := localai.Licence(strings.ToLower(strings.TrimSpace(part)))
+		if id == "" {
+			continue
+		}
+		if _, ok := localai.FindTerms(id); !ok {
+			return nil, fmt.Errorf("%s names %q; want gemma, ocria or both", EnvLocalAILicences, id)
+		}
+		accepted = append(accepted, id)
+	}
+	for _, seeded := range []struct {
+		sdkVar, modelVar string
+		spec             aiprovider.ProviderSpec
+		job              localai.Job
+		model            string
+	}{
+		{EnvOCRSDK, EnvOCRModel, ocr, localai.JobOCR, ocr.Model},
+		{EnvAIEmbeddingSDK, EnvAIEmbeddingModel, embedding, localai.JobEmbed, embeddingModel},
+	} {
+		if !aiprovider.BuiltIn(seeded.spec.SDK) {
+			continue
+		}
+		model, ok := localai.FindModel(seeded.job, seeded.model)
+		if !ok {
+			return nil, fmt.Errorf("%s=%q has no model %q for %s (want one of %s)", seeded.sdkVar, seeded.spec.SDK,
+				seeded.model, seeded.modelVar, strings.Join(localModelIDs(seeded.job), ", "))
+		}
+		for _, l := range model.Licences() {
+			if !slices.Contains(accepted, l) {
+				terms, _ := localai.FindTerms(l)
+				return nil, fmt.Errorf("%s=%s needs %s=%s: %s is under licence terms only an admin can accept (%s); listing %s there accepts them",
+					seeded.modelVar, seeded.model, EnvLocalAILicences, l, seeded.model, terms.URL, l)
+			}
+		}
+	}
+	return accepted, nil
+}
+
+func localModelIDs(job localai.Job) []string {
+	var ids []string
+	for _, m := range localai.Models {
+		if m.Job == job {
+			ids = append(ids, m.ID)
+		}
+	}
+	return ids
 }
 
 // missingAddress refuses an SDK that needs an address and has no default one,
@@ -405,6 +472,10 @@ func (e AIEnv) validateManaged() error {
 	}
 	if e.Providers.LLM.Model == "" {
 		return fmt.Errorf("%s=1 requires %s", EnvManaged, EnvAIModel)
+	}
+	if aiprovider.BuiltIn(e.Providers.OCR.SDK) || aiprovider.BuiltIn(e.Providers.Embedding.SDK) {
+		return fmt.Errorf("%s=1 cannot use %s: the built-in provider is not offered on a managed instance",
+			EnvManaged, aiprovider.SDKLemmaryLocalAI)
 	}
 	return nil
 }

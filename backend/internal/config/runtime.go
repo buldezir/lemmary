@@ -276,6 +276,9 @@ func RegisterHooks(app core.App, rt *Runtime) {
 		}
 
 		_ = rt.Reload(e.App)
+		if !rt.env.Managed {
+			rt.installBoundLocalAI(e.App)
+		}
 		return nil
 	})
 
@@ -325,6 +328,61 @@ func RegisterHooks(app core.App, rt *Runtime) {
 	app.OnRecordAfterCreateSuccess(aiprovider.CollectionName).BindFunc(reloadProviders)
 	app.OnRecordAfterUpdateSuccess(aiprovider.CollectionName).BindFunc(updateProviders)
 	app.OnRecordAfterDeleteSuccess(aiprovider.CollectionName).BindFunc(deleteProviders)
+}
+
+// installBoundLocalAI records the licences LOCAL_AI_ACCEPT_LICENCES accepts,
+// then downloads what a job bound to the built-in provider is missing: on the
+// boot that seeded it from the environment, after a download a restart cut
+// short, and after a container lost its LOCAL_AI_DIR volume. Only bindings
+// already made are installed, and only once their licences are accepted, so
+// nothing is fetched that an admin or the operator did not choose.
+func (r *Runtime) installBoundLocalAI(app core.App) {
+	logger := app.Logger().With("component", "local_ai")
+	for _, l := range r.env.LocalAILicences {
+		if err := localai.Accept(app, l, EnvLocalAILicences); err != nil {
+			logger.Warn("recording an accepted licence failed", "licence", l, "error", err)
+		}
+	}
+	cfg := r.Snapshot().Cfg
+	for _, b := range []struct {
+		p     *aiprovider.Provider
+		job   localai.Job
+		model string
+	}{
+		{cfg.OCRProvider, localai.JobOCR, cfg.OCRModel},
+		{cfg.EmbeddingProvider, localai.JobEmbed, cfg.EmbeddingModel},
+	} {
+		if b.p == nil || !aiprovider.BuiltIn(b.p.SDK) || r.localAI.Ready(b.job, b.model) {
+			continue
+		}
+		model, ok := localai.FindModel(b.job, b.model)
+		if !ok {
+			continue
+		}
+		if !licencesAccepted(app, model) {
+			logger.Warn("a bound model's licence is not accepted; set it up with Manage", "model", model.ID)
+			continue
+		}
+		logger.Info("downloading a bound model", "model", model.ID)
+		r.localAI.Install(model, func(err error) {
+			if err != nil {
+				logger.Warn("downloading a bound model failed", "model", model.ID, "error", err)
+				return
+			}
+			if p := r.Snapshot().Cfg.EmbeddingProvider; model.Job == localai.JobEmbed && p != nil && aiprovider.BuiltIn(p.SDK) {
+				r.localAI.WarmEmbeddings()
+			}
+		})
+	}
+}
+
+func licencesAccepted(app core.App, model localai.Model) bool {
+	for _, l := range model.Licences() {
+		if ok, err := localai.Accepted(app, l); err != nil || !ok {
+			return false
+		}
+	}
+	return true
 }
 
 // onlyTokenRotated keeps the hourly ChatGPT token refresh, which saves the

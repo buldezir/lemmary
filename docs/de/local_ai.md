@@ -51,6 +51,26 @@ Auf einer frischen Installation führt die Option **Auf diesem Server** im
 Einrichtungsassistenten dieselbe Einrichtung aus und fragt danach nach dem
 Anbieter für die Allgemeine KI.
 
+### Aus `.env` {#from-env}
+
+Der Anbieter lässt sich wie die gehosteten beim ersten Start auch aus der
+Umgebung vorbelegen:
+
+```bash
+OCR_SDK=lemmary_local_ai
+OCR_MODEL=tesseract                     # oder ocria-nano
+AI_EMBEDDING_SDK=lemmary_local_ai
+AI_EMBEDDING_MODEL=embeddinggemma-300m
+LOCAL_AI_ACCEPT_LICENCES=gemma          # gemma, ocria oder beide
+```
+
+`LOCAL_AI_ACCEPT_LICENCES` ist Ihre Zustimmung zu [den Lizenzen](#licences) und
+wird wie die eines Admins gespeichert; ein Modell, dessen Lizenz dort fehlt,
+verhindert den Start. Der erste Start bindet OCR und Embeddings, und die
+Downloads beginnen sofort. Bis die für OCR da sind, wartet die Verarbeitung,
+statt Dokumente fehlschlagen zu lassen. Sprachmodelle bleiben Sache des
+`AI_SDK`-Anbieters.
+
 ## Lizenzen {#licences}
 
 **EmbeddingGemma** ist ein Modell von Google unter den
@@ -99,9 +119,11 @@ Exporte und ein [verschlüsselter Tresor](/de/encryption) sie nie enthalten. Mit
 allem ausgewählt sind es etwa 0,45 GB.
 
 Hängen Sie dort ein Volume ein; `docker-compose.yml` tut das (`local_ai`). Ohne
-eines hat ein neu erstellter Container die Dateien verloren: Seine Aufgaben
-bleiben gebunden, schlagen aber mit einer Meldung fehl, die auf **Verwalten**
-verweist, das sie erneut herunterlädt.
+eines hat ein neu erstellter Container die Dateien verloren und lädt sie beim
+Start erneut herunter: Bei jedem Start wird ein Modell, an das eine Aufgabe
+gebunden ist, heruntergeladen, wenn seine Dateien fehlen und seine Lizenz
+akzeptiert wurde. So wird auch ein Download fertig, den ein Neustart
+unterbrochen hat.
 
 ## Offline-Installationen und Mirrors {#offline-installs-and-mirrors}
 
