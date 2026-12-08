@@ -218,12 +218,13 @@ eine Vektorsuche auf einer kleinen Maschine den Rest des Servers ausbremst.
 
 Standardmäßig sind OCR, Embeddings und Extraktion gehostete APIs, was bedeutet,
 dass jeder Scan zu jemand anderem hochgeladen wird.
-[Lemmary Local AI](https://github.com/buldezir/lemmary-local-ai) stellt stattdessen
-alle drei von Ihrer eigenen Hardware bereit, als ein Anbieter ohne
-API-Schlüssel: auf [einem Mac mit Apple Silicon](/de/local_ai_macos) oder auf
-[einem Linux-Rechner mit NVIDIA-GPU](/de/local_ai_linux), wo es auch ein
-Docker-Image gibt. Fügen Sie ihn unter **Admin → KI → Anbieter** hinzu, oder
-wählen Sie im Einrichtungsassistenten **Vollständig lokal**.
+[Lemmary Local AI](/de/local_ai) führt OCR und Embeddings stattdessen auf der
+eigenen CPU des Servers aus, als integrierter Anbieter ohne API-Schlüssel; seine
+Engines und Modelle (etwa 0,45 GB, nach `LOCAL_AI_DIR`, das `docker-compose.yml`
+auf einem Volume hält) lädt er herunter, sobald Sie ihre Lizenzen akzeptieren.
+Fügen Sie ihn unter **Admin → KI → Anbieter** hinzu, oder wählen Sie im
+Einrichtungsassistenten **Auf diesem Server**. Extraktion und Chat brauchen
+weiterhin einen Anbieter für ein Sprachmodell.
 
 ## Verschlüsselung im Ruhezustand {#encryption-at-rest}
 

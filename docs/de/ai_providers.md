@@ -23,7 +23,7 @@ damit eine frische Instanz sofort einsatzbereit startet.
 | **Local OCR** — `docling` | ❌ | ✅ **auf Ihrem eigenen Host** | ❌ | ❌ |
 | **Local Embeddings** — `local` | ❌ | ❌ | ✅ **auf Ihrer eigenen Hardware** | ❌ |
 | **Tavily** — `tavily` | ❌ | ❌ | ❌ | ✅ **das einzige SDK, das das kann** |
-| **Lemmary Local AI** — `lemmary_local_ai` | ✅ **auf einem Mac oder einer NVIDIA-GPU in Ihrem Netzwerk** | ✅ Apple Vision oder LightOnOCR-2 | ✅ `BAAI/bge-m3` | ❌ |
+| **Lemmary Local AI** — `lemmary_local_ai` | ❌ | ✅ **integriert**: Tesseract oder OCRia-nano | ✅ **integriert**: EmbeddingGemma | ❌ |
 
 Die fett gedruckten Namen sind das, was die Admin-Seite anzeigt. Die kürzeren
 Code-Werte bleiben die Werte, die von `OCR_SDK`, `AI_EMBEDDING_SDK` und `WEB_SEARCH_SDK`
@@ -113,20 +113,16 @@ Die Alternativen verdienen eine Erwähnung:
   [Text-Embeddings-Inference](https://github.com/huggingface/text-embeddings-inference)-Server,
   den Sie selbst betreiben. Wie Local OCR benötigt es keinen API-Schlüssel: Die
   Basis-URL ist die gesamte Konfiguration. Sein SDK-Wert ist `local`.
-- **Lemmary Local AI** – Embeddings, OCR und optional ein kleines Textmodell aus
-  [einer App](https://github.com/buldezir/lemmary-local-ai) auf einem Mac oder
-  einem Linux-Rechner mit NVIDIA-GPU in Ihrem Netzwerk, ohne API-Schlüssel: Die
-  Basis-URL ist die ganze Konfiguration. Ihr `/v1/models` nennt die Aufgabe jedes
-  Modells, sodass jede Auswahl nur die passenden Modelle zeigt. Ihr Textmodell ist
-  für die Extraktion gedacht, aber Allgemeine KI ist eine einzige Zuordnung: Dort
-  gewählt, beantwortet es auch „KI fragen“ und die KI-gestützte Suche. Der SDK-Wert
-  ist `lemmary_local_ai`. Siehe Lemmary Local AI
-  [auf einem Mac](/de/local_ai_macos) und [unter Linux](/de/local_ai_linux).
+- **Lemmary Local AI** – OCR und Embeddings, in Lemmary integriert, auf der
+  eigenen CPU des Servers, ohne Adresse und ohne API-Schlüssel. Seine Engines und
+  Modelle werden heruntergeladen, sobald ein Admin den Anbieter hinzufügt und ihre
+  Lizenzen akzeptiert; deshalb wird er über Admin eingerichtet und in `.env`
+  abgelehnt. Er hat kein Sprachmodell. Sein SDK-Wert ist `lemmary_local_ai`.
+  Siehe [Lemmary Local AI](/de/local_ai).
 
-Für eine Installation, bei der nichts Ihr Netzwerk verlässt, deckt ein einziger
-Lemmary-Local-AI-Anbieter jede Aufgabe ab: Setzen Sie `AI_SDK=lemmary_local_ai`,
-seine Adresse in `AI_BASE_URL`, sein Textmodell in `AI_MODEL` und
-`AI_EMBEDDING_MODEL=BAAI/bge-m3`.
+Für eine Installation, bei der kein Dokument den Server verlässt, verwenden Sie
+Lemmary Local AI für OCR und Embeddings und für die Allgemeine KI ein Sprachmodell,
+das Sie selbst hinter einer OpenAI-kompatiblen `AI_BASE_URL` betreiben.
 
 Ohne einen Sprachmodell-Anbieter geben KI-Extraktion, Chat mit Dokumenten und Deep
 Research einen Konfigurationsfehler zurück.
@@ -141,14 +137,14 @@ Einrichtungsassistent fragt danach.
 
 | Variable | Standard | Beschreibung |
 | --- | --- | --- |
-| `AI_SDK` | `openai` | Das SDK des Sprachmodells: `opencode`, `openai`, `anthropic`, `openrouter`, `mistral` oder `lemmary_local_ai` (Lemmary Local AI, ohne Schlüssel). `google_vision`, `docling` (Local OCR) und `local` (Local Embeddings) werden abgelehnt – keines davon kann Extraktion übernehmen. `chatgpt` ebenfalls: Es hat keinen Schlüssel, der sich aus der Umgebung vorbelegen ließe. |
+| `AI_SDK` | `openai` | Das SDK des Sprachmodells: `opencode`, `openai`, `anthropic`, `openrouter` oder `mistral`. `google_vision`, `docling` (Local OCR), `local` (Local Embeddings) und `lemmary_local_ai` (Lemmary Local AI) werden abgelehnt – keines davon kann Extraktion übernehmen. `chatgpt` ebenfalls: Es hat keinen Schlüssel, der sich aus der Umgebung vorbelegen ließe. |
 | `AI_API_KEY` | leer | Sein Zugangsschlüssel. **Ein Schlüssel ist meist die gesamte Konfiguration**: Damit und mit nichts anderem legt die App einen Anbieter an und leitet Extraktion, Chat, Deep Research *und* OCR dorthin. |
 | `AI_MODEL` | `gpt-6-luna` | Das Modell für **Allgemeine KI**: Extraktion, KI fragen, KI-gestützte Suche und das massenhafte Lesen von Dokumenten durch Deep Research. Achten Sie darauf, dass es die unter **Admin** festgelegte Ergebnissprache unterstützt. |
-| `AI_BASE_URL` | der eigene Endpunkt des SDKs | Eine OpenAI-kompatible Basis-URL, für ein Gateway oder einen selbst gehosteten Endpunkt. Lassen Sie sie für `opencode` ungesetzt, dessen eigener Endpunkt `https://opencode.ai/zen/go/v1` ist. Erforderlich für `lemmary_local_ai`, das keine Standardadresse hat. |
-| `OCR_SDK` | ungesetzt (OCR läuft über den `AI_SDK`-Anbieter) | Ein separater Anbieter für OCR: `opencode`, `openai`, `anthropic`, `openrouter`, `mistral`, `google_vision`, `docling` (Local OCR) oder `lemmary_local_ai`. `local` (Local Embeddings) wird abgelehnt – es bietet nur Embeddings. `chatgpt` liest Dokumente, wird hier aber ebenfalls abgelehnt: Die Anmeldung erfolgt über Admin statt über einen Schlüssel, daher hat die Umgebung nichts, womit sie es vorbelegen könnte. Wird dasselbe SDK wie bei `AI_SDK` genannt, werden dessen Schlüssel und Endpunkt wiederverwendet, und nur das Modell ändert sich. |
+| `AI_BASE_URL` | der eigene Endpunkt des SDKs | Eine OpenAI-kompatible Basis-URL, für ein Gateway oder einen selbst gehosteten Endpunkt. Lassen Sie sie für `opencode` ungesetzt, dessen eigener Endpunkt `https://opencode.ai/zen/go/v1` ist. |
+| `OCR_SDK` | ungesetzt (OCR läuft über den `AI_SDK`-Anbieter) | Ein separater Anbieter für OCR: `opencode`, `openai`, `anthropic`, `openrouter`, `mistral`, `google_vision` oder `docling` (Local OCR). `local` (Local Embeddings) wird abgelehnt – es bietet nur Embeddings. `chatgpt` und `lemmary_local_ai` lesen Dokumente, werden hier aber ebenfalls abgelehnt: Beim einen erfolgt die Anmeldung über Admin statt über einen Schlüssel, der andere wird dort mit seinen Lizenzen eingerichtet, daher hat die Umgebung nichts, womit sie einen der beiden vorbelegen könnte. Wird dasselbe SDK wie bei `AI_SDK` genannt, werden dessen Schlüssel und Endpunkt wiederverwendet, und nur das Modell ändert sich. |
 | `OCR_API_KEY` | `AI_API_KEY`, wenn die SDKs übereinstimmen | Sein Zugangsschlüssel. Erforderlich für ein OCR-SDK, das sich von `AI_SDK` unterscheidet – außer Local OCR (`docling`), hinter dem kein Konto steht. Dort optional, und nur, wenn Sie den Sidecar mit `DOCLING_SERVE_API_KEY` gestartet haben. |
-| `OCR_BASE_URL` | `AI_BASE_URL`, wenn die SDKs übereinstimmen, sonst der eigene Endpunkt des SDKs | Wo sich dieser Anbieter befindet. Für Local OCR (`docling`) ist der Standard `http://docling:5001`. Erforderlich für `lemmary_local_ai`, außer `AI_SDK` ist dasselbe SDK. |
-| `OCR_MODEL` | `AI_MODEL`, wenn die SDKs übereinstimmen | Sein Modell. Nicht erforderlich für `google_vision` oder Local OCR (`docling`), die ein Dokument ohne Modell lesen; bei Local OCR nennt es optional stattdessen die OCR-Engine: `rapidocr`, `easyocr`, `tesserocr` oder `tesseract`. Für `lemmary_local_ai` ist der Standard `apple-vision-ocr`, auch wenn OCR über den `AI_SDK`-Anbieter läuft: Die App liest Dokumente nur für eine OCR-ID, und ihre Mac- und Linux-Version antworten beide auf diese. |
+| `OCR_BASE_URL` | `AI_BASE_URL`, wenn die SDKs übereinstimmen, sonst der eigene Endpunkt des SDKs | Wo sich dieser Anbieter befindet. Für Local OCR (`docling`) ist der Standard `http://docling:5001`. |
+| `OCR_MODEL` | `AI_MODEL`, wenn die SDKs übereinstimmen | Sein Modell. Nicht erforderlich für `google_vision` oder Local OCR (`docling`), die ein Dokument ohne Modell lesen; bei Local OCR nennt es optional stattdessen die OCR-Engine: `rapidocr`, `easyocr`, `tesserocr` oder `tesseract`. |
 | `AI_EMBEDDING_MODEL` | ungesetzt (Deep Research und das Suchfeld gleichen nur Stichwörter ab) | Ein Embedding-Modell – beim `AI_SDK`-Anbieter oder, wenn gesetzt, beim `AI_EMBEDDING_SDK`-Anbieter –, damit Deep Research und das Suchfeld der Dokumente Dokumente auch nach Bedeutung finden können. Unter `AI_SDK=opencode` oder `AI_SDK=anthropic` erfordert es `AI_EMBEDDING_SDK`: Keines von beiden bietet `/embeddings`, daher gibt es keinen Anbieter, auf den zurückgegriffen werden könnte, und die Angabe eines Modells ohne einen solchen wird beim Start abgelehnt. Siehe [was Embeddings kosten](#what-embeddings-cost). |
 | `AI_RESEARCH_MODEL` | ungesetzt (Deep Research läuft auf `AI_MODEL`) | Das **Erweiterte Modell**, beim `AI_SDK`-Anbieter: treibt die Denkschleife von Deep Research an, wenige teure Aufrufe pro Frage, während alles andere aus vielen günstigen besteht. Das massenhafte Lesen von Dokumenten bleibt auf `AI_MODEL`. Siehe [Wie Research ein Thema abdeckt](/de/deep_research#how-research-covers-a-topic). |
 
@@ -167,9 +163,9 @@ immer beschrieben hat, wie ein zweiter Anbieter für eine Aufgabe angegeben wird
 
 | Variable | Standard | Beschreibung |
 | --- | --- | --- |
-| `AI_EMBEDDING_SDK` | ungesetzt (Embeddings laufen über den `AI_SDK`-Anbieter) | Ein separater Anbieter für Embeddings: `openai`, `openrouter`, `mistral`, `local` (Local Embeddings) oder `lemmary_local_ai`. Wird dasselbe SDK wie bei `AI_SDK` genannt, werden dessen Schlüssel und Endpunkt wiederverwendet, und nur das Modell ändert sich. `google_vision`, `docling` (Local OCR), `anthropic`, `opencode` und `chatgpt` werden abgelehnt – keines davon hat einen `/embeddings`-Endpunkt. Erforderlich statt optional, wenn `AI_SDK` eines der letzten drei ist und `AI_EMBEDDING_MODEL` gesetzt ist. |
+| `AI_EMBEDDING_SDK` | ungesetzt (Embeddings laufen über den `AI_SDK`-Anbieter) | Ein separater Anbieter für Embeddings: `openai`, `openrouter`, `mistral` oder `local` (Local Embeddings). Wird dasselbe SDK wie bei `AI_SDK` genannt, werden dessen Schlüssel und Endpunkt wiederverwendet, und nur das Modell ändert sich. `google_vision`, `docling` (Local OCR), `anthropic`, `opencode` und `chatgpt` werden abgelehnt – keines davon hat einen `/embeddings`-Endpunkt –, ebenso `lemmary_local_ai`, das über Admin eingerichtet wird. Erforderlich statt optional, wenn `AI_SDK` eines der letzten drei ist und `AI_EMBEDDING_MODEL` gesetzt ist. |
 | `AI_EMBEDDING_API_KEY` | `AI_API_KEY`, wenn die SDKs übereinstimmen | Sein Zugangsschlüssel. Erforderlich für ein SDK, das sich von `AI_SDK` unterscheidet, **außer Local Embeddings (`local`)**, das keinen benötigt. |
-| `AI_EMBEDDING_BASE_URL` | der eigene Endpunkt des SDKs oder `AI_BASE_URL`, wenn die SDKs übereinstimmen | Wo sich dieser Anbieter befindet. Für Local Embeddings (`local`) ist der Standard `http://embeddings:80/v1`. Erforderlich für `lemmary_local_ai`, außer `AI_SDK` ist dasselbe SDK. |
+| `AI_EMBEDDING_BASE_URL` | der eigene Endpunkt des SDKs oder `AI_BASE_URL`, wenn die SDKs übereinstimmen | Wo sich dieser Anbieter befindet. Für Local Embeddings (`local`) ist der Standard `http://embeddings:80/v1`. |
 
 Ungesetzt ändern alle drei nichts: Embeddings laufen über den `AI_SDK`-Anbieter, genau
 wie vor der Einführung des Blocks. `AI_EMBEDDING_SDK` ohne `AI_EMBEDDING_MODEL` zu setzen,
@@ -231,7 +227,7 @@ Werden beim ersten Start in `app_settings` geschrieben und danach über
 
 | Variable | Standard | Beschreibung |
 | --- | --- | --- |
-| `OCR_TIMEOUT_SEC` | `90` | Timeout für OCR-Anfragen. Zu niedrig für ein langes Dokument auf einer lokalen OCR-Engine, die Sekunden pro Seite braucht; siehe [Lemmary Local AI unter Linux](/de/local_ai_linux#requirements) |
+| `OCR_TIMEOUT_SEC` | `90` | Timeout für OCR-Anfragen. Zu niedrig für ein langes Dokument auf einer lokalen OCR-Engine, die Sekunden pro Seite braucht; siehe [Lemmary Local AI](/de/local_ai#speed-and-resources) |
 | `AI_TIMEOUT_SEC` | `90` | Timeout für Sprachmodell-Anfragen: Extraktion, KI fragen, Suche, Recherche und Teilungserkennung |
 | `WORKER_TIMEOUT_SEC` | `300` | Verarbeitungs-Timeout pro Auftrag |
 | `WORKER_MAX_RETRIES` | `0` | Maximale Anzahl von Wiederholungsversuchen pro Schritt, bevor ein Auftrag fehlschlägt |
@@ -416,8 +412,7 @@ warten. Ein Anbieterfehler ist ein weicher Fehler: Das Dokument behält seinen T
 Metadaten und seinen Platz in der Stichwortsuche und wird später mit einem Backoff erneut
 versucht.
 
-Um das Modell auf Ihrer eigenen Hardware zu betreiben, siehe Lemmary Local AI [auf einem
-Mac](/de/local_ai_macos) oder [unter Linux](/de/local_ai_linux).
+Um das Modell auf dem Server selbst zu betreiben, siehe [Lemmary Local AI](/de/local_ai).
 
 ## OCR, nach Anbieter {#ocr-per-provider}
 

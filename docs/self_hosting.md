@@ -203,11 +203,12 @@ stalling the rest of the server on a small machine.
 ## Local AI
 
 By default OCR, embeddings and extraction are hosted APIs, which means every
-scan is uploaded to somebody else. [Lemmary Local AI](https://github.com/buldezir/lemmary-local-ai)
-serves all three from your own hardware instead, as one provider with no API
-key: on [an Apple Silicon Mac](/local_ai_macos) or on [a Linux machine with an
-NVIDIA GPU](/local_ai_linux), where it is a Docker image too. Add it under
-**Admin → AI → Providers**, or choose **Fully local** in the setup wizard.
+scan is uploaded to somebody else. [Lemmary Local AI](/local_ai) runs OCR and
+embeddings on the server's own CPU instead, as a built-in provider with no API
+key; it downloads its engines and models (about 0.45 GB, into `LOCAL_AI_DIR`,
+which `docker-compose.yml` keeps on a volume) once you accept their licences.
+Add it under **Admin → AI → Providers**, or choose **On this server** in the
+setup wizard. Extraction and chat still need a language-model provider.
 
 ## Encryption at rest
 
