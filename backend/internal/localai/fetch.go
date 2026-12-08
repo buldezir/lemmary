@@ -182,12 +182,6 @@ func (m *Manager) Status() []AssetStatus {
 // asset does not stop the others, so a retry fetches only what failed. An
 // asset already downloading is waited for rather than fetched twice.
 func (m *Manager) Install(model Model, done func(error)) {
-	if err := model.Unavailable(); err != nil {
-		if done != nil {
-			done(err)
-		}
-		return
-	}
 	m.mu.Lock()
 	if m.installing[model.Job] == nil {
 		m.installing[model.Job] = map[string]int{}

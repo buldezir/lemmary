@@ -111,9 +111,6 @@ func handlePostLocalAIInstall(app core.App, m *localai.Manager) func(*core.Reque
 		if !ok {
 			return writeError(e, http.StatusBadRequest, "Unknown Lemmary Engine model.")
 		}
-		if err := model.Unavailable(); err != nil {
-			return writeBadRequest(e, err)
-		}
 		for _, l := range model.Licences() {
 			accepted, err := localai.Accepted(app, l)
 			if err != nil {

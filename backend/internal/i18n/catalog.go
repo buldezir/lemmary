@@ -37,10 +37,6 @@ var catalog = map[string]map[string]string{
 		"de": "Unbekannte Lizenz.",
 		"ru": "Неизвестная лицензия.",
 	},
-	"%s is not available on this CPU architecture yet.": {
-		"de": "%s ist für diese CPU-Architektur noch nicht verfügbar.",
-		"ru": "%s пока недоступна для этой архитектуры процессора.",
-	},
 	"Unknown Lemmary Engine model.": {
 		"de": "Unbekanntes Lemmary-Engine-Modell.",
 		"ru": "Неизвестная модель Lemmary Engine.",

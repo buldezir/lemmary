@@ -21,10 +21,6 @@ LiteParse reads a PDF's own text layer where there is one, and runs OCR only on
 the pages without. EmbeddingGemma is multilingual: a question in one language
 finds a document written in another.
 
-On `linux/arm64` only the embeddings run for now: the LiteParse build for arm64
-is not published yet, so both OCR models are refused there with a message
-saying so.
-
 ## Setting it up
 
 1. In **Admin → AI → Providers**, choose **Add provider**, pick **Lemmary

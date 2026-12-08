@@ -23,10 +23,6 @@ LiteParse liest die eigene Textebene eines PDFs, wo es eine gibt, und führt OCR
 nur auf den Seiten ohne aus. EmbeddingGemma ist mehrsprachig: Eine Frage in einer
 Sprache findet ein Dokument, das in einer anderen geschrieben ist.
 
-Auf `linux/arm64` laufen vorerst nur die Embeddings: Der LiteParse-Build für
-arm64 ist noch nicht veröffentlicht, daher werden dort beide OCR-Modelle mit
-einem entsprechenden Hinweis abgelehnt.
-
 ## Einrichtung {#setting-it-up}
 
 1. Wählen Sie unter **Admin → KI → Anbieter** **Anbieter hinzufügen**, wählen Sie

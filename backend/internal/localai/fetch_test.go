@@ -210,7 +210,7 @@ func TestManifestIsConsistent(t *testing.T) {
 					t.Errorf("%s: two downloads named %s would share downloads/%s", arch, base, base)
 				}
 				seen[base] = true
-				if len(f.SHA256) != 64 && (f.SHA256 != "" || base != "lit-"+litVersion+"-linux-arm64.tar.gz") {
+				if len(f.SHA256) != 64 {
 					t.Errorf("%s: %s has no sha256", arch, base)
 				}
 				if f.URL == "" || (f.Path == "" && !strings.HasSuffix(base, "gz")) {
@@ -279,25 +279,6 @@ func TestInstallCarriesOnPastAFailedAsset(t *testing.T) {
 	}
 	if states["missing"] != StateError || states["ok"] != StateReady {
 		t.Fatalf("states = %v, want missing failed and ok installed", states)
-	}
-}
-
-// Until its lit tarball is published, arm64 refuses the OCR models up front
-// rather than failing a download that can never verify.
-func TestUnpublishedAssetMakesItsModelsUnavailable(t *testing.T) {
-	prev := Assets
-	Assets = assetsFor("arm64")
-	t.Cleanup(func() { Assets = prev })
-	for _, mod := range Models {
-		if err := mod.Unavailable(); (err != nil) != (mod.Job == JobOCR) {
-			t.Errorf("%s: Unavailable() = %v", mod.ID, err)
-		}
-	}
-	tess, _ := FindModel(JobOCR, ModelTesseract)
-	done := make(chan error, 1)
-	New(t.TempDir(), "", 1).Install(tess, func(err error) { done <- err })
-	if err := <-done; err == nil || !strings.Contains(err.Error(), "not available") {
-		t.Fatalf("install = %v, want it refused", err)
 	}
 }
 
