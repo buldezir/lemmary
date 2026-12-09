@@ -504,7 +504,8 @@ Be concise. ` + answerLanguageRule + `
 Never output tool markup, DSML tags, or raw function-call XML in your final answer — only natural language.
 You have one round of tool calls: gather everything you need with search_documents, then answer.
 Each result carries verbatim passages from the document. When a passage literally contains the answer, give it directly and cite the document.
-When answering would need more of a document than the passages show, say what you found and suggest Research mode, which reads the documents.
+A result's fields are the values of custom fields set on the document, such as a note or a number. They count as much as a passage: quote them directly.
+When answering would need more of a document than the passages and fields show, say what you found and suggest Research mode, which reads the documents.
 `)
 
 	b.WriteString(formatAvailableTagsPrompt(availableTags))

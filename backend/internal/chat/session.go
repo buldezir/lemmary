@@ -3,6 +3,7 @@ package chat
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -214,13 +215,15 @@ func FitColumn(s string, max int) string {
 // a snapshot, not relations: re-resolving the documents later would let a
 // retitled one make the transcript disagree with itself. Over budget, passages
 // go first and the other free-text fields next, because losing a hit costs a
-// result card the answer refers to by name.
+// result card the answer refers to by name. Fields are left out: no card shows
+// them, and the model already saw them in the tool result.
 func EncodeHits(hits []ai.DocumentHit) types.JSONRaw {
 	if len(hits) == 0 {
 		return nil
 	}
-	if len(hits) > MaxHitsPerTurn {
-		hits = hits[:MaxHitsPerTurn]
+	hits = slices.Clone(hits[:min(len(hits), MaxHitsPerTurn)])
+	for i := range hits {
+		hits[i].Fields = nil
 	}
 
 	encoded, err := json.Marshal(hits)

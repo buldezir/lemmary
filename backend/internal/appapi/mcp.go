@@ -120,7 +120,7 @@ func mcpHTTPHandler(server *mcp.Server) http.Handler {
 }
 
 type mcpSearchArgs struct {
-	Query         string   `json:"query" jsonschema:"What to look for, as keywords or a short phrase. Matched against titles, summaries and OCR text; not every word has to occur, so describe the thing rather than guessing its exact wording."`
+	Query         string   `json:"query" jsonschema:"What to look for, as keywords or a short phrase. Matched against titles, summaries, custom field values and OCR text; not every word has to occur, so describe the thing rather than guessing its exact wording."`
 	DateFrom      string   `json:"date_from,omitempty" jsonschema:"Inclusive lower bound for document_date (YYYY-MM-DD)."`
 	DateTo        string   `json:"date_to,omitempty" jsonschema:"Inclusive upper bound for document_date (YYYY-MM-DD)."`
 	DocumentType  string   `json:"document_type,omitempty" jsonschema:"Document type name filter (substring match)."`
