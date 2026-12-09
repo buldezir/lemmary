@@ -1,6 +1,7 @@
 package appapi
 
 import (
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -11,9 +12,43 @@ import (
 
 	"lemmary/backend/internal/ai"
 	"lemmary/backend/internal/chunk"
+	"lemmary/backend/internal/fulltext"
+	"lemmary/backend/internal/models"
 	"lemmary/backend/internal/retrieval"
 	"lemmary/backend/internal/strutil"
 )
+
+// The index matches field values, so a document found by one has to show it:
+// without it the model finds the document and cannot say why.
+func TestSearchHitsAndReadsCarryFieldValues(t *testing.T) {
+	app := bootQueueApp(t)
+	owner := makeQueueUser(t, app, "owner@example.com")
+	document := makeQueueDocument(t, app, owner, models.DocStatusCompleted, "Rezept: Apfelkuchen")
+	fields, err := app.FindCollectionByNameOrId(models.CustomFieldsCollection)
+	if err != nil {
+		t.Fatal(err)
+	}
+	record := core.NewRecord(fields)
+	record.Set("name", "Notiz")
+	record.Set("type", models.CustomFieldText)
+	if err := app.Save(record); err != nil {
+		t.Fatal(err)
+	}
+	field := models.CustomField{ID: record.Id, Name: "Notiz", Type: models.CustomFieldText}
+	if err := models.SaveFieldValue(app, document, field, "Testnotiz"); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{"Notiz": "Testnotiz"}
+
+	hit, ok := (&agentRetriever{app: app, userID: owner}).hydrate(document.Id, fulltext.Hit{}, nil, nil, "Testnotiz", focusExcerptBytes)
+	if !ok || !maps.Equal(hit.Fields, want) {
+		t.Fatalf("hit fields = %#v (ok %v)", hit.Fields, ok)
+	}
+	read, err := readUserDocuments(app, owner, ai.ReadRequest{IDs: []string{document.Id}}, nil, focusExcerptBytes)
+	if err != nil || len(read) != 1 || !maps.Equal(read[0].Fields, want) {
+		t.Fatalf("read = %#v, %v", read, err)
+	}
+}
 
 func TestOCRSnippet(t *testing.T) {
 	ocr := "Preface text. The plumber invoice for the leak was paid in July. Trailing notes."

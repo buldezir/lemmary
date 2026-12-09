@@ -29,13 +29,14 @@ const (
 // DocumentContent is what read_documents returns to the model: a document's
 // text, or — when the call named a focus — the parts of it about that focus.
 type DocumentContent struct {
-	ID            string   `json:"id"`
-	Title         string   `json:"title"`
-	DocumentDate  string   `json:"document_date,omitempty"`
-	DocumentType  string   `json:"document_type,omitempty"`
-	Correspondent string   `json:"correspondent,omitempty"`
-	Tags          []string `json:"tags,omitempty"`
-	Text          string   `json:"text,omitempty"`
+	ID            string         `json:"id"`
+	Title         string         `json:"title"`
+	DocumentDate  string         `json:"document_date,omitempty"`
+	DocumentType  string         `json:"document_type,omitempty"`
+	Correspondent string         `json:"correspondent,omitempty"`
+	Tags          []string       `json:"tags,omitempty"`
+	Fields        map[string]any `json:"fields,omitempty"`
+	Text          string         `json:"text,omitempty"`
 	// Excerpted marks text assembled from several parts of the document
 	// around a focus rather than read straight through. The gaps are marked
 	// in the text itself.
@@ -616,15 +617,16 @@ func (a *openAISearchAgent) runSearchTool(
 // once passages are present: the snippet is the first passage shortened, so
 // sending both spends the conversation twice on the same sentence.
 type toolSearchHit struct {
-	ID            string    `json:"id"`
-	Title         string    `json:"title"`
-	DocumentDate  string    `json:"document_date,omitempty"`
-	Summary       string    `json:"summary,omitempty"`
-	OCRSnippet    string    `json:"ocr_snippet,omitempty"`
-	Passages      []Passage `json:"passages,omitempty"`
-	DocumentType  string    `json:"document_type,omitempty"`
-	Correspondent string    `json:"correspondent,omitempty"`
-	Tags          []string  `json:"tags,omitempty"`
+	ID            string         `json:"id"`
+	Title         string         `json:"title"`
+	DocumentDate  string         `json:"document_date,omitempty"`
+	Summary       string         `json:"summary,omitempty"`
+	OCRSnippet    string         `json:"ocr_snippet,omitempty"`
+	Passages      []Passage      `json:"passages,omitempty"`
+	DocumentType  string         `json:"document_type,omitempty"`
+	Correspondent string         `json:"correspondent,omitempty"`
+	Tags          []string       `json:"tags,omitempty"`
+	Fields        map[string]any `json:"fields,omitempty"`
 }
 
 func toolSearchHits(hits []DocumentHit) []toolSearchHit {

@@ -146,7 +146,7 @@ func TestHelperDistillPromptCarriesEveryDocumentAndTheFields(t *testing.T) {
 		Question: "What was invoiced?",
 		Fields:   []SurveyField{{Name: "total", Type: "number", Description: "invoice total"}},
 		Docs: []DistillDoc{
-			{ID: "one", Title: "Invoice 1", Text: "Total 10 EUR"},
+			{ID: "one", Title: "Invoice 1", Text: "Total 10 EUR", Fields: map[string]any{"Note": "paid late", "Rating": 5.0}},
 			{ID: "two", Title: "Invoice 2", Text: "Total 20 EUR", Excerpted: true},
 		},
 	})
@@ -159,7 +159,7 @@ func TestHelperDistillPromptCarriesEveryDocumentAndTheFields(t *testing.T) {
 	}
 	system := messages[0].(map[string]any)["content"].(string)
 	user := messages[1].(map[string]any)["content"].(string)
-	for _, want := range []string{"=== document one ===", "=== document two ===", "Total 10 EUR", "Total 20 EUR", "Excerpt:", "What was invoiced?"} {
+	for _, want := range []string{"=== document one ===", "=== document two ===", "Total 10 EUR", "Total 20 EUR", "Excerpt:", "What was invoiced?", "Note: paid late\nRating: 5\n"} {
 		if !strings.Contains(user, want) {
 			t.Fatalf("user message missing %q:\n%s", want, user)
 		}

@@ -109,6 +109,7 @@ func (r *agentRetriever) surveyDocuments(ctx context.Context, ids []string, ques
 			DocumentDate:  truncateDate(record.GetString("document_date")),
 			DocumentType:  optionName(r.app, record.Id, models.DocumentTypeFieldID),
 			Correspondent: optionName(r.app, record.Id, models.CorrespondentFieldID),
+			Fields:        fieldValuesByName(r.app, record),
 			Text:          full,
 		}
 		if len(full) > helperInputBytes {
@@ -125,6 +126,7 @@ func (r *agentRetriever) surveyDocuments(ctx context.Context, ids []string, ques
 			DocumentType:  doc.DocumentType,
 			Correspondent: doc.Correspondent,
 			Tags:          documentTagNames(r.app, record),
+			Fields:        doc.Fields,
 		}
 	}
 	return docs, hits

@@ -906,6 +906,13 @@ func TestEncodeSearchResultsDropsTheSnippetBesidePassages(t *testing.T) {
 	if snippet, _ := item["ocr_snippet"].(string); snippet != "…snippet…" {
 		t.Fatalf("a hit with no passages lost its snippet: %v", item)
 	}
+
+	// A hit the index found by a field value shows that value.
+	bare[0].Fields = map[string]any{"Note": "Testnotiz"}
+	item, _ = assertValidJSON(t, mustEncode(t, bare))["documents"].([]any)[0].(map[string]any)
+	if fields, _ := item["fields"].(map[string]any); fields["Note"] != "Testnotiz" {
+		t.Fatalf("a hit lost its field values: %v", item)
+	}
 }
 
 func mustEncode(t *testing.T, hits []DocumentHit) string {

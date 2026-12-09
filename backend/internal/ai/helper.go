@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"maps"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -49,6 +51,7 @@ type DistillDoc struct {
 	DocumentDate  string
 	DocumentType  string
 	Correspondent string
+	Fields        map[string]any
 	Text          string
 	// Excerpted marks text with gaps: the helper is told so it does not
 	// report as absent what was simply not shown.
@@ -226,6 +229,9 @@ func buildDistillUserMessage(question string, fields []SurveyField, docs []Disti
 		}
 		if doc.Correspondent != "" {
 			b.WriteString("Correspondent: " + doc.Correspondent + "\n")
+		}
+		for _, name := range slices.Sorted(maps.Keys(doc.Fields)) {
+			fmt.Fprintf(&b, "%s: %v\n", name, doc.Fields[name])
 		}
 		if doc.Excerpted {
 			b.WriteString("(Excerpt: only the parts of the document about the question are shown; … marks gaps.)\n")

@@ -58,6 +58,7 @@ func (r *agentRetriever) distillDocuments(ctx context.Context, question string, 
 			DocumentDate:  doc.DocumentDate,
 			DocumentType:  doc.DocumentType,
 			Correspondent: doc.Correspondent,
+			Fields:        doc.Fields,
 			Text:          doc.Text,
 			Excerpted:     doc.Excerpted,
 		})
