@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"maps"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -49,6 +51,7 @@ type DistillDoc struct {
 	DocumentDate  string
 	DocumentType  string
 	Correspondent string
+	Fields        map[string]any
 	Text          string
 	// Excerpted marks text with gaps: the helper is told so it does not
 	// report as absent what was simply not shown.
@@ -169,6 +172,7 @@ func buildDistillSystemPrompt(fields []SurveyField) string {
 	b.WriteString(`You read documents on behalf of a researcher and report what each one says about their question.
 Use only the text you are given. Never add outside knowledge and never guess at what a gap in an excerpt might contain.
 Documents are separated by lines of the form "=== document <id> ===". Answer for every document, by that id.
+Lines under "Custom fields:" are values set on the document, one "name: value" per line. They are part of what the document says: use them, and quote them as written.
 
 Return one JSON object: {"documents": [{"id": "...", "relevant": true|false, "notes": "...", "quotes": ["..."], "values": {...}, "missing": ["..."]}]}.
 - relevant: whether the document bears on the question at all.
@@ -195,6 +199,19 @@ Date fields: YYYY-MM-DD, or YYYY-MM / YYYY when the text gives no more.
 `)
 	}
 	return b.String()
+}
+
+// fieldText prints a number as the index does, never in exponent form, which
+// a helper copying it into a number field would turn into other digits.
+func fieldText(v any) string {
+	if n, ok := v.(float64); ok {
+		return strconv.FormatFloat(n, 'f', -1, 64)
+	}
+	return oneLine(fmt.Sprint(v))
+}
+
+func oneLine(s string) string {
+	return strings.Join(strings.Fields(s), " ")
 }
 
 func buildDistillUserMessage(question string, fields []SurveyField, docs []DistillDoc) string {
@@ -226,6 +243,12 @@ func buildDistillUserMessage(question string, fields []SurveyField, docs []Disti
 		}
 		if doc.Correspondent != "" {
 			b.WriteString("Correspondent: " + doc.Correspondent + "\n")
+		}
+		if len(doc.Fields) > 0 {
+			b.WriteString("Custom fields:\n")
+			for _, name := range slices.Sorted(maps.Keys(doc.Fields)) {
+				fmt.Fprintf(&b, "  %s: %s\n", oneLine(name), fieldText(doc.Fields[name]))
+			}
 		}
 		if doc.Excerpted {
 			b.WriteString("(Excerpt: only the parts of the document about the question are shown; … marks gaps.)\n")

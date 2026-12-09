@@ -169,6 +169,20 @@ func TestEncodeDecodeHitsRoundTrip(t *testing.T) {
 	}
 }
 
+// Field values would only crowd the snapshot's budget: no card shows them.
+func TestEncodeHitsLeavesFieldsOut(t *testing.T) {
+	withFields := hit("a")
+	withFields.Fields = map[string]any{"Note": strings.Repeat("n", 500)}
+	hits := []ai.DocumentHit{withFields}
+	got := chat.DecodeHits(hitsRecord(t, chat.EncodeHits(hits)))
+	if len(got) != 1 || got[0].Fields != nil || got[0].OCRSnippet == "" {
+		t.Fatalf("stored hit = %+v", got)
+	}
+	if hits[0].Fields == nil {
+		t.Fatal("encoding cleared the caller's fields")
+	}
+}
+
 func TestEncodeHitsEmpty(t *testing.T) {
 	if chat.EncodeHits(nil) != nil {
 		t.Fatal("no hits should encode to nothing")

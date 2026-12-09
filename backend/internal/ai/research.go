@@ -29,13 +29,14 @@ const (
 // DocumentContent is what read_documents returns to the model: a document's
 // text, or — when the call named a focus — the parts of it about that focus.
 type DocumentContent struct {
-	ID            string   `json:"id"`
-	Title         string   `json:"title"`
-	DocumentDate  string   `json:"document_date,omitempty"`
-	DocumentType  string   `json:"document_type,omitempty"`
-	Correspondent string   `json:"correspondent,omitempty"`
-	Tags          []string `json:"tags,omitempty"`
-	Text          string   `json:"text,omitempty"`
+	ID            string         `json:"id"`
+	Title         string         `json:"title"`
+	DocumentDate  string         `json:"document_date,omitempty"`
+	DocumentType  string         `json:"document_type,omitempty"`
+	Correspondent string         `json:"correspondent,omitempty"`
+	Tags          []string       `json:"tags,omitempty"`
+	Fields        map[string]any `json:"fields,omitempty"`
+	Text          string         `json:"text,omitempty"`
 	// Excerpted marks text assembled from several parts of the document
 	// around a focus rather than read straight through. The gaps are marked
 	// in the text itself.
@@ -616,15 +617,16 @@ func (a *openAISearchAgent) runSearchTool(
 // once passages are present: the snippet is the first passage shortened, so
 // sending both spends the conversation twice on the same sentence.
 type toolSearchHit struct {
-	ID            string    `json:"id"`
-	Title         string    `json:"title"`
-	DocumentDate  string    `json:"document_date,omitempty"`
-	Summary       string    `json:"summary,omitempty"`
-	OCRSnippet    string    `json:"ocr_snippet,omitempty"`
-	Passages      []Passage `json:"passages,omitempty"`
-	DocumentType  string    `json:"document_type,omitempty"`
-	Correspondent string    `json:"correspondent,omitempty"`
-	Tags          []string  `json:"tags,omitempty"`
+	ID            string         `json:"id"`
+	Title         string         `json:"title"`
+	DocumentDate  string         `json:"document_date,omitempty"`
+	Summary       string         `json:"summary,omitempty"`
+	OCRSnippet    string         `json:"ocr_snippet,omitempty"`
+	Passages      []Passage      `json:"passages,omitempty"`
+	DocumentType  string         `json:"document_type,omitempty"`
+	Correspondent string         `json:"correspondent,omitempty"`
+	Tags          []string       `json:"tags,omitempty"`
+	Fields        map[string]any `json:"fields,omitempty"`
 }
 
 func toolSearchHits(hits []DocumentHit) []toolSearchHit {
@@ -996,6 +998,7 @@ Prefer precise date_from/date_to, document_type, correspondent, or tags filters 
 When filtering by tags, use exact names from the available archive tags list below — never invent tag names.
 
 Never state what a document contains without reading it first. Search results carry a few verbatim passages; a passage is a reason to read the document, not the whole of what it says.
+A document's fields, on search results and reads, are the values of custom fields set on it, such as a note or a number: quote them directly, without reading for them.
 A long document is returned as an excerpt around a focus, with gaps marked by …; without a focus of your own the user's question is used. Pass focus to steer the excerpt toward what you need.
 A read of many documents, or of a lot of text, comes back distilled: for each document, notes on what it says about the focus and verbatim quotes, instead of the text itself. Cite distilled documents as you would any other.
 Documents cited earlier in this conversation can be read by id straight away; you do not have to search for them again.

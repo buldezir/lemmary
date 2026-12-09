@@ -46,6 +46,9 @@ type DocumentHit struct {
 	DocumentType  string    `json:"document_type,omitempty"`
 	Correspondent string    `json:"correspondent,omitempty"`
 	Tags          []string  `json:"tags,omitempty"`
+	// Fields are the admin-defined fields' values by name. The index matches
+	// them, so a hit found by one is unexplained without them.
+	Fields map[string]any `json:"fields,omitempty"`
 }
 
 type SearchDocumentsArgs struct {
@@ -501,7 +504,8 @@ Be concise. ` + answerLanguageRule + `
 Never output tool markup, DSML tags, or raw function-call XML in your final answer — only natural language.
 You have one round of tool calls: gather everything you need with search_documents, then answer.
 Each result carries verbatim passages from the document. When a passage literally contains the answer, give it directly and cite the document.
-When answering would need more of a document than the passages show, say what you found and suggest Research mode, which reads the documents.
+A result's fields are the values of custom fields set on the document, such as a note or a number. They count as much as a passage: quote them directly.
+When answering would need more of a document than the passages and fields show, say what you found and suggest Research mode, which reads the documents.
 `)
 
 	b.WriteString(formatAvailableTagsPrompt(availableTags))
@@ -577,14 +581,14 @@ func searchDocumentsTools() []openai.ChatCompletionToolUnionParam {
 		shared.FunctionDefinitionParam{
 			Name: "search_documents",
 			Description: openai.String("Search the user's document archive by meaning and by keywords, with optional filters. " +
-				"Returns matching documents with 1-3 verbatim passages from each."),
+				"Returns matching documents with 1-3 verbatim passages from each, and the custom field values set on them (fields)."),
 			Parameters: shared.FunctionParameters{
 				"type": "object",
 				"properties": map[string]any{
 					"query": map[string]any{
 						"type": "string",
 						"description": "What to look for, as keywords or a short phrase. " +
-							"Matched against titles, summaries and OCR text; not every word has to occur, so describe the thing rather than guessing its exact wording.",
+							"Matched against titles, summaries, custom field values and OCR text; not every word has to occur, so describe the thing rather than guessing its exact wording.",
 					},
 					"date_from": map[string]any{
 						"type":        "string",

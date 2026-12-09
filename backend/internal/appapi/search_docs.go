@@ -487,6 +487,7 @@ func (r *agentRetriever) hydrate(
 	hit.DocumentType = optionName(r.app, record.Id, models.DocumentTypeFieldID)
 	hit.Correspondent = optionName(r.app, record.Id, models.CorrespondentFieldID)
 	hit.Tags = documentTagNames(r.app, record)
+	hit.Fields = fieldValuesByName(r.app, record)
 	return hit, true
 }
 
@@ -560,6 +561,13 @@ func relatedName(app documentLookup, collection, id string) string {
 		return ""
 	}
 	return record.GetString("name")
+}
+
+// fieldValuesByName is what the model needs to see of a document the index
+// matched by a field value: without it that hit has no evidence.
+func fieldValuesByName(app documentLookup, record *core.Record) map[string]any {
+	app.ExpandRecord(record, []string{fieldValuesExpand, fieldValuesVia + ".field", fieldValuesVia + ".choice"}, nil)
+	return expandedFieldValues(record)
 }
 
 func documentTagNames(app documentLookup, record *core.Record) []string {
@@ -714,6 +722,7 @@ func readUserDocuments(app documentLookup, userID string, req ai.ReadRequest, ra
 			DocumentType:  optionName(app, record.Id, models.DocumentTypeFieldID),
 			Correspondent: optionName(app, record.Id, models.CorrespondentFieldID),
 			Tags:          documentTagNames(app, record),
+			Fields:        fieldValuesByName(app, record),
 		}
 
 		if len(full) > excerptBytes {
