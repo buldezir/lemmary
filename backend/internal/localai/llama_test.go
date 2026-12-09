@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -36,12 +37,11 @@ func fakeLlama(t *testing.T, mode string) *Manager {
 	m := New(t.TempDir(), "", 1)
 	markInstalled(t, m, "llama", "embeddinggemma")
 	llama, _ := findAsset("llama")
-	script := "#!/bin/sh\nexec \"$LEMMARY_TEST_BIN\" -test.run='^TestFakeLlamaServer$' -- \"$@\"\n"
+	// llama-server gets no environment of the app's, so the mode is baked in.
+	script := "#!/bin/sh\nFAKE_LLAMA=" + mode + " exec '" + os.Args[0] + "' -test.run='^TestFakeLlamaServer$' -- \"$@\"\n"
 	if err := os.WriteFile(m.path(llama.Dir, "llama-server"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("LEMMARY_TEST_BIN", os.Args[0])
-	t.Setenv("FAKE_LLAMA", mode)
 	t.Cleanup(m.StopEmbeddings)
 	return m
 }
@@ -131,5 +131,19 @@ func TestSupervisorStartOutlivesAnImpatientCaller(t *testing.T) {
 	addr, err := s.address(context.Background())
 	if err != nil || s.failures != 0 || !healthy(context.Background(), addr) {
 		t.Fatalf("the start was cut short by the first caller: %v (failures %d)", err, s.failures)
+	}
+}
+
+func TestLlamaServerGetsNoneOfTheAppsEnvironment(t *testing.T) {
+	t.Setenv("OPENAI_API_KEY", "sk-secret")
+	t.Setenv("OMP_NUM_THREADS", "1")
+	m := New(t.TempDir(), "", 4)
+	cmd := m.llamaCommand(8080)
+	env := strings.Join(cmd.Env, "\n")
+	if strings.Contains(env, "sk-secret") || strings.Contains(env, "OMP_NUM_THREADS") {
+		t.Fatalf("the app's environment reached llama-server: %v", cmd.Env)
+	}
+	if !strings.Contains(env, "LD_LIBRARY_PATH="+m.path("bin/llama-"+llamaBuild)) || !slices.Contains(cmd.Args, "4") {
+		t.Fatalf("env %v args %v", cmd.Env, cmd.Args)
 	}
 }

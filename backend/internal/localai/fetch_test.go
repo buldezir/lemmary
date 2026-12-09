@@ -67,7 +67,7 @@ func serveAssets(t *testing.T, files map[string][]byte, asset Asset) (*Manager, 
 func install(t *testing.T, m *Manager) error {
 	t.Helper()
 	done := make(chan error, 1)
-	m.Install(Models[0], func(err error) { done <- err })
+	m.Install(Models[0], func(err error, _ bool) { done <- err })
 	return <-done
 }
 
@@ -301,5 +301,52 @@ func TestFailedInstallKeepsVerifiedDownloads(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(m.path("downloads", "s.bin")); string(got) != string(body) {
 		t.Fatal("the seeded file was lost with the failed install")
+	}
+}
+
+// A crash between setting the old install aside and moving the new one in
+// leaves the old one beside its place; the next install puts it back instead
+// of downloading again.
+func TestInstallRestoresAnInstallSetAside(t *testing.T) {
+	body := []byte("weights")
+	m, hits := serveAssets(t, map[string][]byte{"w.bin": body}, Asset{ID: "w", Dir: "w", Files: []File{
+		{URL: "https://example.org/w.bin", Size: int64(len(body)), SHA256: sum(body), Path: "w.bin"},
+	}})
+	if err := install(t, m); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(m.path("w"), m.path("w.old")); err != nil {
+		t.Fatal(err)
+	}
+	if err := install(t, m); err != nil {
+		t.Fatal(err)
+	}
+	if hits.Load() != 1 || !m.Ready(JobOCR, "fake") {
+		t.Fatalf("%d downloads, ready %v; want the set-aside install back", hits.Load(), m.Ready(JobOCR, "fake"))
+	}
+}
+
+// Of two installs of one job, only the later one is told it is the latest, so
+// a slow earlier download cannot rebind the job after a later choice.
+func TestInstallTellsAnEarlierRequestItWasOvertaken(t *testing.T) {
+	release := make(chan struct{})
+	body := []byte("weights")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		<-release
+		_, _ = w.Write(body)
+	}))
+	t.Cleanup(srv.Close)
+	prevAssets, prevModels := Assets, Models
+	Assets = []Asset{{ID: "w", Dir: "w", Files: []File{{URL: "https://example.org/w.bin", Size: int64(len(body)), SHA256: sum(body), Path: "w.bin"}}}}
+	Models = []Model{{Job: JobOCR, ID: "fake", Assets: []string{"w"}}}
+	t.Cleanup(func() { Assets, Models = prevAssets, prevModels })
+	m := New(t.TempDir(), srv.URL, 1)
+
+	first, second := make(chan bool, 1), make(chan bool, 1)
+	m.Install(Models[0], func(_ error, latest bool) { first <- latest })
+	m.Install(Models[0], func(_ error, latest bool) { second <- latest })
+	close(release)
+	if <-first || !<-second {
+		t.Fatal("want only the second install to be the latest")
 	}
 }

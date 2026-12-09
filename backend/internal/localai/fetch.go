@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"os"
@@ -56,7 +57,9 @@ type Manager struct {
 	progress map[string]*progress
 	locks    map[string]*sync.Mutex
 	// installing counts the Install calls under way per model.
-	installing map[Job]map[string]int
+	// Bumped by every Install of a job, so a finished one can tell whether a
+	// later request for the same job came after it.
+	requested map[Job]int
 
 	llama *supervisor
 }
@@ -96,7 +99,7 @@ func New(dir, mirror string, threads int) *Manager {
 		threads:    threads,
 		progress:   map[string]*progress{},
 		locks:      map[string]*sync.Mutex{},
-		installing: map[Job]map[string]int{},
+		requested:  map[Job]int{},
 	}
 }
 
@@ -178,39 +181,29 @@ func (m *Manager) Status() []AssetStatus {
 }
 
 // Install downloads every asset of the model that is not ready yet, in the
-// background, and then calls done with the first failure or nil. One failed
-// asset does not stop the others, so a retry fetches only what failed. An
-// asset already downloading is waited for rather than fetched twice.
-func (m *Manager) Install(model Model, done func(error)) {
+// background, and then calls done with the first failure or nil, and whether
+// this is still the latest Install of the model's job. One failed asset does
+// not stop the others, so a retry fetches only what failed. An asset already
+// downloading is waited for rather than fetched twice.
+func (m *Manager) Install(model Model, done func(err error, latest bool)) {
 	m.mu.Lock()
-	if m.installing[model.Job] == nil {
-		m.installing[model.Job] = map[string]int{}
-	}
-	m.installing[model.Job][model.ID]++
+	m.requested[model.Job]++
+	gen := m.requested[model.Job]
 	m.mu.Unlock()
 	go func() {
-		defer func() {
-			m.mu.Lock()
-			m.installing[model.Job][model.ID]--
-			m.mu.Unlock()
-		}()
 		var first error
 		for _, id := range model.Assets {
 			if err := m.ensure(id); err != nil && first == nil {
 				first = err
 			}
 		}
+		m.mu.Lock()
+		latest := m.requested[model.Job] == gen
+		m.mu.Unlock()
 		if done != nil {
-			done(first)
+			done(first, latest)
 		}
 	}()
-}
-
-// Installing reports whether a model's downloads are under way.
-func (m *Manager) Installing(job Job, model string) bool {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.installing[job][model] > 0
 }
 
 func (m *Manager) lockFor(id string) *sync.Mutex {
@@ -235,6 +228,9 @@ func (m *Manager) ensure(id string) error {
 	lock := m.lockFor(id)
 	lock.Lock()
 	defer lock.Unlock()
+	if _, err := os.Stat(m.path(a.Dir)); errors.Is(err, fs.ErrNotExist) {
+		_ = os.Rename(m.path(a.Dir)+".old", m.path(a.Dir))
+	}
 	if m.assetReady(a) {
 		return nil
 	}
@@ -303,12 +299,20 @@ func (m *Manager) install(a Asset) (err error) {
 	if err := os.WriteFile(filepath.Join(staging, markerFile), []byte(a.fingerprint()+"\n"), 0o644); err != nil {
 		return err
 	}
-	if err := os.RemoveAll(final); err != nil {
+	// The previous install is set aside, not deleted, until the new one is in
+	// place; after a crash between the two renames, ensure puts it back.
+	old := final + ".old"
+	if err := os.RemoveAll(old); err != nil {
+		return err
+	}
+	if err := os.Rename(final, old); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
 	if err := os.Rename(staging, final); err != nil {
+		_ = os.Rename(old, final)
 		return err
 	}
+	_ = os.RemoveAll(old)
 	for _, src := range archives {
 		_ = os.Remove(src)
 	}

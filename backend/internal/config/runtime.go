@@ -364,7 +364,7 @@ func (r *Runtime) installBoundLocalAI(app core.App) {
 			continue
 		}
 		logger.Info("downloading a bound model", "model", model.ID)
-		r.localAI.Install(model, func(err error) {
+		r.localAI.Install(model, func(err error, _ bool) {
 			if err != nil {
 				logger.Warn("downloading a bound model failed", "model", model.ID, "error", err)
 				return

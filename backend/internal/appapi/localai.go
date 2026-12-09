@@ -120,13 +120,22 @@ func handlePostLocalAIInstall(app core.App, m *localai.Manager) func(*core.Reque
 				return writeError(e, http.StatusConflict, "Accept the model's licence before downloading it.")
 			}
 		}
+		settings, err := app.FindRecordById(config.CollectionName, config.SingletonID)
+		if err != nil {
+			return writeError(e, http.StatusInternalServerError, "Failed to read the settings.")
+		}
+		asked := bindingOf(settings, model.Job)
 		logger := app.Logger().With("component", "local_ai", "model", model.ID)
-		m.Install(model, func(err error) {
+		m.Install(model, func(err error, latest bool) {
 			if err != nil {
 				logger.Warn("local AI download failed", "error", err)
 				return
 			}
-			if err := bindLocalAI(app, p.ID, model); err != nil {
+			if !latest {
+				logger.Info("a later install of this job was asked for; not binding this one")
+				return
+			}
+			if err := bindLocalAI(app, p.ID, model, asked); err != nil {
 				logger.Warn("binding the installed local AI model failed", "error", err)
 			}
 		})
@@ -134,9 +143,19 @@ func handlePostLocalAIInstall(app core.App, m *localai.Manager) func(*core.Reque
 	}
 }
 
+type jobBinding struct{ provider, model string }
+
+func bindingOf(settings *core.Record, job localai.Job) jobBinding {
+	if job == localai.JobOCR {
+		return jobBinding{settings.GetString("ocr_provider_id"), settings.GetString("ocr_model")}
+	}
+	return jobBinding{settings.GetString("embedding_provider_id"), settings.GetString("embedding_model")}
+}
+
 // bindLocalAI points the job at the installed model, unless the provider was
-// deleted or changed while it downloaded.
-func bindLocalAI(app core.App, providerID string, model localai.Model) error {
+// deleted or changed while it downloaded, or the job's binding is no longer
+// the one it was when the install was asked for: someone chose since.
+func bindLocalAI(app core.App, providerID string, model localai.Model, asked jobBinding) error {
 	p, err := aiprovider.FindByID(app, providerID)
 	if err != nil || p == nil || p.SDK != aiprovider.SDKLemmaryLocalAI {
 		return nil
@@ -146,14 +165,14 @@ func bindLocalAI(app core.App, providerID string, model localai.Model) error {
 		if err != nil {
 			return err
 		}
+		if now := bindingOf(settings, model.Job); now != asked || now == (jobBinding{providerID, model.ID}) {
+			return nil
+		}
 		switch model.Job {
 		case localai.JobOCR:
 			settings.Set("ocr_provider_id", providerID)
 			settings.Set("ocr_model", model.ID)
 		case localai.JobEmbed:
-			if settings.GetString("embedding_provider_id") == providerID && settings.GetString("embedding_model") == model.ID {
-				return nil
-			}
 			settings.Set("embedding_provider_id", providerID)
 			settings.Set("embedding_model", model.ID)
 			settings.Set("embedding_dims", 0)

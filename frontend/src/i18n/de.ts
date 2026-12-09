@@ -951,7 +951,7 @@ export const de: Catalog = {
     'Was die Pipeline mit Ihren Dokumenten macht und was angehalten wurde oder fehlgeschlagen ist. Kürzlich abgebrochene und fehlgeschlagene Aufträge bleiben aufgelistet, damit abgeschlossene Arbeit hier auffindbar bleibt.',
   'activity.heldSchedule': 'Die Verarbeitung pausiert außerhalb der festgelegten Zeiten. Sie wird um {time} ({zone}) fortgesetzt.',
   'activity.heldInstalling':
-    'Die Verarbeitung pausiert, während die Lemmary Engine ihr OCR-Modell herunterlädt. Sie wird von selbst fortgesetzt, sobald der Download fertig ist.',
+    'Die Verarbeitung pausiert, bis das OCR-Modell der Lemmary Engine installiert ist. Sie wird von selbst fortgesetzt, sobald die Dateien da sind; ist der Download fehlgeschlagen, wiederholen Sie ihn über „Verwalten“ unter Admin → KI → Anbieter.',
   'activity.heldOffline':
     'Die Verarbeitung pausiert: Der KI-Server antwortet nicht. Sie wird von selbst fortgesetzt, sobald er wieder erreichbar ist.',
   'activity.stopping': 'Wird angehalten...',

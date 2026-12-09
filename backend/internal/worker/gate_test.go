@@ -272,12 +272,19 @@ func TestASecondHeldFailureCounts(t *testing.T) {
 	}
 }
 
-// OCR bound to a built-in model that is still downloading holds the queue: a
-// document read now would only fail. Once the download is done it moves again.
-func TestGateHoldsWhileBoundOCRDownloads(t *testing.T) {
+// OCR bound to a built-in model whose files are not in holds the queue, a
+// failed download included: a document read now would only fail. Once the
+// files verify it moves again.
+func TestGateHoldsUntilBoundOCRIsInstalled(t *testing.T) {
+	var fail atomic.Bool
+	fail.Store(true)
 	release := make(chan struct{})
 	body := []byte("tessdata")
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if fail.Load() {
+			http.NotFound(w, r)
+			return
+		}
 		<-release
 		_, _ = w.Write(body)
 	}))
@@ -297,13 +304,25 @@ func TestGateHoldsWhileBoundOCRDownloads(t *testing.T) {
 		OCRModel:         localai.ModelTesseract,
 	}
 	g := &Gate{snapshot: func() config.Snapshot { return config.Snapshot{Cfg: cfg} }, local: m}
-	if got := g.Status(); got != "" {
-		t.Fatalf("held %q before anything downloads", got)
+	if got := g.Status(); got != HoldInstalling {
+		t.Fatalf("status = %q before anything downloads, want %q", got, HoldInstalling)
 	}
 
-	done := make(chan error, 1)
 	model, _ := localai.FindModel(localai.JobOCR, localai.ModelTesseract)
-	m.Install(model, func(err error) { done <- err })
+	install := func() <-chan error {
+		done := make(chan error, 1)
+		m.Install(model, func(err error, _ bool) { done <- err })
+		return done
+	}
+	if err := <-install(); err == nil {
+		t.Fatal("the failing download succeeded")
+	}
+	if got := g.Status(); got != HoldInstalling {
+		t.Fatalf("status = %q after a failed download, want %q", got, HoldInstalling)
+	}
+
+	fail.Store(false)
+	done := install()
 	if got := g.Status(); got != HoldInstalling {
 		t.Fatalf("status = %q while downloading, want %q", got, HoldInstalling)
 	}

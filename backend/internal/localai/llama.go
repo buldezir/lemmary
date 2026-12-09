@@ -9,7 +9,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
@@ -184,17 +183,7 @@ func (s *supervisor) start(a *startAttempt) (*exec.Cmd, error) {
 	if err != nil {
 		return nil, err
 	}
-	llama, _ := findAsset("llama")
-	gemma, _ := findAsset("embeddinggemma")
-	bin := s.m.path(llama.Dir)
-	cmd := exec.Command(filepath.Join(bin, "llama-server"),
-		"--model", s.m.path(gemma.Dir, gemma.Files[0].Path),
-		"--embedding", "--host", "127.0.0.1", "--port", strconv.Itoa(port),
-		"-t", strconv.Itoa(s.m.threads), "-c", "2048", "-ub", "2048", "-np", "1",
-	)
-	cmd.Dir = bin
-	cmd.Env = append(os.Environ(), "LD_LIBRARY_PATH="+bin)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd := s.m.llamaCommand(port)
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		return nil, err
@@ -232,6 +221,24 @@ func (s *supervisor) start(a *startAttempt) (*exec.Cmd, error) {
 		case <-time.After(200 * time.Millisecond):
 		}
 	}
+}
+
+// llamaCommand is llama-server on a port. Like lit it gets none of the app's
+// environment: no API keys, and none of the image's thread limits, which would
+// override -t.
+func (m *Manager) llamaCommand(port int) *exec.Cmd {
+	llama, _ := findAsset("llama")
+	gemma, _ := findAsset("embeddinggemma")
+	bin := m.path(llama.Dir)
+	cmd := exec.Command(filepath.Join(bin, "llama-server"),
+		"--model", m.path(gemma.Dir, gemma.Files[0].Path),
+		"--embedding", "--host", "127.0.0.1", "--port", strconv.Itoa(port),
+		"-t", strconv.Itoa(m.threads), "-c", "2048", "-ub", "2048", "-np", "1",
+	)
+	cmd.Dir = bin
+	cmd.Env = []string{"PATH=/usr/local/bin:/usr/bin:/bin", "LD_LIBRARY_PATH=" + bin}
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	return cmd
 }
 
 func (s *supervisor) stopLocked() {

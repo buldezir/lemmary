@@ -20,8 +20,9 @@ import (
 const (
 	HoldSchedule = "schedule"
 	HoldOffline  = "offline"
-	// HoldInstalling is OCR bound to a built-in model whose files are still
-	// downloading: a document read now would only fail.
+	// HoldInstalling is OCR bound to a built-in model whose files are not in
+	// yet, downloading or after a failed download: a document read now would
+	// only fail. It lasts until they verify or the job is bound elsewhere.
 	HoldInstalling = "installing"
 )
 
@@ -36,7 +37,7 @@ const (
 type Gate struct {
 	app      core.App
 	snapshot func() config.Snapshot
-	// Nil in tests that build a Gate by hand: nothing is ever installing.
+	// Nil in tests that build a Gate by hand: no built-in OCR to wait for.
 	local *localai.Manager
 
 	// Serializes pings, so a burst of drains asks the server once.
@@ -80,7 +81,7 @@ func (g *Gate) status(cfg config.Config) string {
 	case cfg.ProcessingPing && g.down.Load():
 		return HoldOffline
 	case g.local != nil && cfg.OCRProvider != nil && aiprovider.BuiltIn(cfg.OCRProvider.SDK) &&
-		g.local.Installing(localai.JobOCR, cfg.OCRModel):
+		!g.local.Ready(localai.JobOCR, cfg.OCRModel):
 		return HoldInstalling
 	}
 	return ""

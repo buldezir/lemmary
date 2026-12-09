@@ -145,3 +145,39 @@ func TestQueriesCarryTheModelsQueryPrefix(t *testing.T) {
 		t.Fatalf("sent %q", rec.sent)
 	}
 }
+
+// A finished download binds its job only if nobody chose since it was asked
+// for: a binding saved meanwhile stays, and so does the recorded width.
+func TestFinishedInstallLeavesALaterChoiceAlone(t *testing.T) {
+	app := testpb.Open(t)
+	id := localAIProvider(t, app)
+	model, _ := localai.FindModel(localai.JobEmbed, localai.ModelEmbeddingGemma)
+	settings, err := app.FindRecordById(config.CollectionName, config.SingletonID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	asked := bindingOf(settings, localai.JobEmbed)
+
+	settings.Set("embedding_provider_id", "other")
+	settings.Set("embedding_model", "text-embedding-3-small")
+	settings.Set("embedding_dims", 1536)
+	if err := app.Save(settings); err != nil {
+		t.Fatal(err)
+	}
+	if err := bindLocalAI(app, id, model, asked); err != nil {
+		t.Fatal(err)
+	}
+	settings, _ = app.FindRecordById(config.CollectionName, config.SingletonID)
+	if settings.GetString("embedding_provider_id") != "other" || settings.GetInt("embedding_dims") != 1536 {
+		t.Fatalf("a later choice was overwritten: %s %s %d", settings.GetString("embedding_provider_id"),
+			settings.GetString("embedding_model"), settings.GetInt("embedding_dims"))
+	}
+
+	if err := bindLocalAI(app, id, model, bindingOf(settings, localai.JobEmbed)); err != nil {
+		t.Fatal(err)
+	}
+	settings, _ = app.FindRecordById(config.CollectionName, config.SingletonID)
+	if settings.GetString("embedding_provider_id") != id || settings.GetInt("embedding_dims") != 0 {
+		t.Fatal("an unchanged binding was not moved to the installed model")
+	}
+}

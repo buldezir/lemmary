@@ -33,6 +33,10 @@ var catalog = map[string]map[string]string{
 		"de": "Die akzeptierte Lizenz konnte nicht gespeichert werden.",
 		"ru": "Не удалось сохранить принятие лицензии.",
 	},
+	"Failed to read the settings.": {
+		"de": "Die Einstellungen konnten nicht gelesen werden.",
+		"ru": "Не удалось прочитать настройки.",
+	},
 	"Unknown licence.": {
 		"de": "Unbekannte Lizenz.",
 		"ru": "Неизвестная лицензия.",
