@@ -1,0 +1,112 @@
+# Builds LiteParse's `lit` for the built-in Lemmary Engine provider and publishes it
+# as a prerelease. LiteParse ships no standalone binary (PyPI has a Python
+# extension, npm a Node addon), so Lemmary builds one. The app downloads the
+# tarball on demand and checks it against the sha256 pinned in
+# backend/internal/localai/manifest.go; bumping LITEPARSE_VERSION means running
+# this workflow and updating that table.
+#
+# The release is a prerelease and never `latest`, and internal/updatecheck
+# ignores runtime-* tags: otherwise every instance would announce it as an
+# update.
+name: Runtime lit
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+env:
+  LITEPARSE_VERSION: "2.23.0"
+  LITEPARSE_COMMIT: ec3411a1cc5358d4abdad856fa6f01518cce7f14
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    # Debian 12, a release older than the image's 13: glibc is backward
+    # compatible only, so this binary runs in the image, in the dev container
+    # (Debian 12) and on any host at least that new, where one built on 13
+    # needs glibc 2.38.
+    container: rust:1-bookworm
+    permissions:
+      contents: read
+    env:
+      # Where the build script downloads lit's pinned PDFium.
+      XDG_CACHE_HOME: /tmp/cache
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          repository: run-llama/liteparse
+          ref: crates-v${{ env.LITEPARSE_VERSION }}
+          path: liteparse
+
+      - name: Check the pinned commit
+        run: test "$(git -C liteparse rev-parse HEAD)" = "$LITEPARSE_COMMIT"
+
+      - name: Build
+        working-directory: liteparse
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends cmake clang libclang-dev g++ pkg-config
+          # Tesseract and Leptonica are built from source and linked
+          # statically; PDFium is loaded at run time, so it ships beside lit.
+          cargo build --release --locked -p liteparse --bin lit --features tesseract,ocria-nano
+
+      # lit cannot use the image's PDFium: it resolves symbols of its own pinned
+      # build (run-llama/pdfium-binaries), which the build step downloaded.
+      - name: Package
+        run: |
+          set -eu
+          name="lit-$LITEPARSE_VERSION"
+          mkdir -p "$name/licenses"
+          cp liteparse/target/release/lit "$name/"
+          pdfium="$(find "$XDG_CACHE_HOME/pdfium-rs" -name libpdfium.so -path '*/lib/*' | head -n1)"
+          cp "$pdfium" "$name/"
+          cp liteparse/LICENSE "$name/licenses/LITEPARSE-LICENSE"
+          cp "$(dirname "$pdfium")/../LICENSE" "$name/licenses/PDFIUM-LICENSE"
+          cp -r "$(dirname "$pdfium")/../licenses" "$name/licenses/pdfium"
+          strip "$name/lit"
+          "$name/lit" --version
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
+            -czf "$name-linux-${{ matrix.arch }}.tar.gz" "$name"
+          sha256sum "$name-linux-${{ matrix.arch }}.tar.gz"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lit-${{ matrix.arch }}
+          path: lit-*.tar.gz
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: lit-*
+          merge-multiple: true
+
+      - name: Publish the prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: runtime-lit-v${{ env.LITEPARSE_VERSION }}
+        run: |
+          set -eu
+          sha256sum lit-*.tar.gz > SHA256SUMS
+          cat SHA256SUMS
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" lit-*.tar.gz SHA256SUMS --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" lit-*.tar.gz SHA256SUMS \
+              --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --prerelease --latest=false \
+              --title "Runtime: LiteParse lit $LITEPARSE_VERSION" \
+              --notes "LiteParse \`lit\` $LITEPARSE_VERSION (run-llama/liteparse@$LITEPARSE_COMMIT), built with Tesseract and ocria-nano support, for the built-in Lemmary Engine provider. Not a Lemmary release."
+          fi

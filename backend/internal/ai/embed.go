@@ -2,6 +2,8 @@ package ai
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -15,6 +17,7 @@ import (
 	"github.com/openai/openai-go/v3/option"
 
 	"lemmary/backend/internal/aiprovider"
+	"lemmary/backend/internal/localai"
 	"lemmary/backend/internal/logfmt"
 	"lemmary/backend/internal/metrics"
 )
@@ -37,6 +40,43 @@ const (
 	embedMaxAttempts = 4
 	embedRetryBase   = time.Second
 )
+
+// embedPrefixes are the instructions a model was trained to find in front of
+// its input. EmbeddingGemma ranks noticeably worse without them. Keyed by model
+// id, so every other model is sent its text untouched.
+var embedPrefixes = map[string]struct{ document, query string }{
+	"embeddinggemma-300m": {document: "title: none | text: ", query: "task: search result | query: "},
+}
+
+// DocumentInputs prepares chunks of a document for the model.
+func DocumentInputs(model string, texts []string) []string {
+	p, ok := embedPrefixes[model]
+	if !ok {
+		return texts
+	}
+	out := make([]string, len(texts))
+	for i, t := range texts {
+		out[i] = p.document + t
+	}
+	return out
+}
+
+// QueryInput prepares a search query for the model.
+func QueryInput(model, text string) string {
+	return embedPrefixes[model].query + text
+}
+
+// StoredModel is the model as stored vectors record it. A model sent a prefix
+// carries a digest of it, so changing the prefix re-embeds the archive the way
+// changing the model does.
+func StoredModel(model string) string {
+	p, ok := embedPrefixes[model]
+	if !ok {
+		return model
+	}
+	sum := sha256.Sum256([]byte(p.document + "\x00" + p.query))
+	return model + "#" + hex.EncodeToString(sum[:4])
+}
 
 // EmbedResult is one Embed call's vectors plus what it cost, summed across the
 // batches a single call had to make.
@@ -304,8 +344,9 @@ func retryableEmbedError(err error) bool {
 	if apiErr, ok := errors.AsType[*openai.Error](err); ok {
 		return apiErr.StatusCode == http.StatusTooManyRequests || apiErr.StatusCode >= 500
 	}
-	// Context cancellation is the caller giving up, not a transient fault.
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+	// Context cancellation is the caller giving up, not a transient fault, and
+	// a built-in model that is not installed stays that way until an admin acts.
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, localai.ErrNotInstalled) {
 		return false
 	}
 	// Everything the SDK does not wrap in *openai.Error reached no endpoint:

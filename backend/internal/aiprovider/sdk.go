@@ -59,11 +59,11 @@ const (
 	// row bound to OCR would only fail on the first uploaded document.
 	SDKTavily = "tavily"
 
-	// SDKLemmaryLocalAI is Lemmary Local AI (github.com/buldezir/lemmary-local-ai),
-	// a Mac app or a Linux server for an NVIDIA GPU: embeddings, OCR and an
-	// optional text model behind one OpenAI-compatible /v1 on the LAN. Its own
-	// SDK rather than an `openai` row because it needs no key, has no default
-	// address, and its /v1/models names each model's job in `purposes`.
+	// SDKLemmaryLocalAI is Lemmary Engine, built in: OCR through LiteParse and
+	// embeddings through llama.cpp on this machine's CPU (internal/localai). No
+	// address and no key; its binaries and models are downloaded once an admin
+	// accepts their licences. It does not chat: General AI stays on another
+	// provider.
 	SDKLemmaryLocalAI = "lemmary_local_ai"
 
 	CollectionName = "ai_providers"
@@ -82,11 +82,18 @@ func ValidSDK(sdk string) bool {
 
 func IsLLM(sdk string) bool {
 	switch strings.TrimSpace(sdk) {
-	case SDKOpenAI, SDKAnthropic, SDKOpenRouter, SDKMistral, SDKOpenCode, SDKChatGPT, SDKLemmaryLocalAI:
+	case SDKOpenAI, SDKAnthropic, SDKOpenRouter, SDKMistral, SDKOpenCode, SDKChatGPT:
 		return true
 	default:
 		return false
 	}
+}
+
+// BuiltIn reports whether an SDK runs inside this app rather than at an
+// address: its catalogue is static, and it is set up from its provider row,
+// never from the environment, which cannot accept a licence.
+func BuiltIn(sdk string) bool {
+	return strings.TrimSpace(sdk) == SDKLemmaryLocalAI
 }
 
 // CanEmbed reports whether an SDK can serve the retrieval embedding binding.
@@ -154,7 +161,7 @@ func RequiresAPIKey(sdk string) bool {
 // document goes and how long it takes to read.
 func IsLocalOCR(sdk string) bool {
 	switch strings.TrimSpace(sdk) {
-	case SDKDocling:
+	case SDKDocling, SDKLemmaryLocalAI:
 		return true
 	default:
 		return false
@@ -168,7 +175,7 @@ func IsLocalOCR(sdk string) bool {
 // another's.
 func RequiresBaseURL(sdk string) bool {
 	switch strings.TrimSpace(sdk) {
-	case SDKLocalEmbeddings, SDKDocling, SDKLemmaryLocalAI:
+	case SDKLocalEmbeddings, SDKDocling:
 		return true
 	default:
 		return false
@@ -203,17 +210,24 @@ func EmbeddingSDKs() []string { return sdksWhere(CanEmbed) }
 func OCRSDKs() []string       { return sdksWhere(CanOCR) }
 func WebSearchSDKs() []string { return sdksWhere(CanWebSearch) }
 
-// EnvLLMSDKs and EnvOCRSDKs name the SDKs AI_SDK and OCR_SDK accept, which is
-// LLMSDKs and OCRSDKs minus the ones whose credential cannot be written down.
-// The environment can carry a key but not a sign-in, so naming a chatgpt
-// provider there would seed a row nobody can complete.
+// EnvLLMSDKs, EnvOCRSDKs and EnvEmbeddingSDKs name the SDKs AI_SDK, OCR_SDK
+// and AI_EMBEDDING_SDK accept: the binding's SDKs minus the ones whose setup
+// cannot be written down. The environment can carry a key, and with
+// LOCAL_AI_ACCEPT_LICENCES a licence acceptance, but not a sign-in, so naming
+// chatgpt there would seed a row nobody can complete.
 func EnvLLMSDKs() []string {
-	return sdksWhere(func(sdk string) bool { return IsLLM(sdk) && !RequiresOAuth(sdk) })
+	return sdksWhere(func(sdk string) bool { return IsLLM(sdk) && EnvConfigurable(sdk) })
 }
 
 func EnvOCRSDKs() []string {
-	return sdksWhere(func(sdk string) bool { return CanOCR(sdk) && !RequiresOAuth(sdk) })
+	return sdksWhere(func(sdk string) bool { return CanOCR(sdk) && EnvConfigurable(sdk) })
 }
+
+func EnvEmbeddingSDKs() []string {
+	return sdksWhere(func(sdk string) bool { return CanEmbed(sdk) && EnvConfigurable(sdk) })
+}
+
+func EnvConfigurable(sdk string) bool { return !RequiresOAuth(sdk) }
 
 // ModellessOCRSDKs names the SDKs that read a document without a model, for the
 // error messages that list them. Derived so it cannot drift from
@@ -226,17 +240,6 @@ func ModellessOCRSDKs() []string {
 		}
 	}
 	return out
-}
-
-// DefaultOCRModel is the model an SDK reads documents with when none is named.
-// Empty means the language model reads them. Lemmary Local AI runs its OCR
-// engine only for an OCR id and hands any other to its text model; the Mac's id
-// is the one both its Mac and Linux versions answer to.
-func DefaultOCRModel(sdk string) string {
-	if strings.TrimSpace(sdk) == SDKLemmaryLocalAI {
-		return "apple-vision-ocr"
-	}
-	return ""
 }
 
 func DefaultBaseURL(sdk string) string {
@@ -293,7 +296,7 @@ func DefaultAlias(sdk string) string {
 	case SDKTavily:
 		return "Tavily"
 	case SDKLemmaryLocalAI:
-		return "Lemmary Local AI"
+		return "Lemmary Engine"
 	default:
 		return sdk
 	}

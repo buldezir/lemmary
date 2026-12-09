@@ -13,6 +13,7 @@ import (
 	"lemmary/backend/internal/aiprovider"
 	"lemmary/backend/internal/applog"
 	"lemmary/backend/internal/chatgpt"
+	"lemmary/backend/internal/localai"
 	"lemmary/backend/internal/ocr"
 	"lemmary/backend/internal/websearch"
 )
@@ -52,6 +53,11 @@ type Runtime struct {
 	// and a settings save must not throw that away.
 	catalog *aiprovider.Catalog
 
+	// The built-in provider's downloads and processes. Per runtime rather than
+	// process-wide, so two instances in one process (the e2e harness) keep to
+	// their own directories.
+	localAI *localai.Manager
+
 	// Called after every published snapshot, in registration order.
 	onReload []func(core.App, Snapshot)
 }
@@ -79,8 +85,13 @@ func NewRuntime(env AIEnv) *Runtime {
 		// slog's default rather than app.Logger(): this is built before the app
 		// exists, and swapping the logger in later would race every lookup.
 		catalog: aiprovider.NewCatalog(env.ModelCatalogURL, slog.Default().With("component", "ai")),
+		// LOCAL_AI_DIR and friends, read once with the rest of the environment.
+		localAI: localai.FromEnv(),
 	}
 }
+
+// LocalAI is the built-in Lemmary Engine provider's manager.
+func (r *Runtime) LocalAI() *localai.Manager { return r.localAI }
 
 // ModelCatalog answers how large a model's context window is, for the code that
 // reports a turn against it.
@@ -132,8 +143,6 @@ func usableLLM(p *aiprovider.Provider) bool {
 	return p != nil && p.Configured() && aiprovider.IsLLM(p.SDK)
 }
 
-const keylessPlaceholderKey = "keyless"
-
 // providerCredential is the key to pass plus any extra SDK options, for both the
 // AI clients and the OCR one. Every SDK but one hands over its API key and asks
 // for nothing else; the chatgpt SDK has no key, its credential being a token
@@ -144,11 +153,6 @@ func providerCredential(app core.App, p *aiprovider.Provider, logger *slog.Logge
 		return "", nil
 	}
 	if !aiprovider.RequiresOAuth(p.SDK) {
-		// openai-go and the `apiKey == ""` guards in internal/ai insist on a key,
-		// and a keyless LLM endpoint checks none, so any non-empty one will do.
-		if p.APIKey == "" && aiprovider.IsLLM(p.SDK) && !aiprovider.RequiresAPIKey(p.SDK) {
-			return keylessPlaceholderKey, nil
-		}
 		return p.APIKey, nil
 	}
 	src := chatgpt.SourceFor(p.ID, p.OAuth, persistOAuth(app), logger)
@@ -179,14 +183,14 @@ func (r *Runtime) apply(app core.App, cfg Config) {
 	// Every client is built by the same function an override goes through, in
 	// override.go, so a per-request client is identical but for its model: the
 	// credential handling, middleware and timeouts are not restated here.
-	ocrProvider, err := buildOCR(app, cfg, cfg.OCRProvider, cfg.OCRModel, ocrLogger)
+	ocrProvider, err := buildOCR(app, cfg, r.localAI, cfg.OCRProvider, cfg.OCRModel, ocrLogger)
 	if err != nil {
 		logger.Warn("OCR provider unavailable after settings reload", slog.Any("error", err))
 		ocrProvider = nil
 	}
 	extractor, splitter := buildExtractPair(app, cfg, cfg.ExtractProvider, cfg.ExtractModel, aiLogger)
 	chatter := buildChatter(app, cfg, cfg.ExtractProvider, cfg.ExtractModel, aiLogger)
-	embedder := buildEmbedder(app, cfg, cfg.EmbeddingProvider, cfg.EmbeddingModel, aiLogger)
+	embedder := buildEmbedder(app, cfg, r.localAI, cfg.EmbeddingProvider, cfg.EmbeddingModel, aiLogger)
 	// The general binding. A research turn rebuilds this on the research binding
 	// through WithOverrides; see appapi/search.go.
 	searchAgent := buildSearchAgent(app, cfg, cfg.ExtractProvider, cfg.ExtractModel, aiLogger)
@@ -272,6 +276,9 @@ func RegisterHooks(app core.App, rt *Runtime) {
 		}
 
 		_ = rt.Reload(e.App)
+		if !rt.env.Managed {
+			rt.installBoundLocalAI(e.App)
+		}
 		return nil
 	})
 
@@ -321,6 +328,61 @@ func RegisterHooks(app core.App, rt *Runtime) {
 	app.OnRecordAfterCreateSuccess(aiprovider.CollectionName).BindFunc(reloadProviders)
 	app.OnRecordAfterUpdateSuccess(aiprovider.CollectionName).BindFunc(updateProviders)
 	app.OnRecordAfterDeleteSuccess(aiprovider.CollectionName).BindFunc(deleteProviders)
+}
+
+// installBoundLocalAI records the licences LOCAL_AI_ACCEPT_LICENCES accepts,
+// then downloads what a job bound to the built-in provider is missing: on the
+// boot that seeded it from the environment, after a download a restart cut
+// short, and after a container lost its LOCAL_AI_DIR volume. Only bindings
+// already made are installed, and only once their licences are accepted, so
+// nothing is fetched that an admin or the operator did not choose.
+func (r *Runtime) installBoundLocalAI(app core.App) {
+	logger := app.Logger().With("component", "local_ai")
+	for _, l := range r.env.LocalAILicences {
+		if err := localai.Accept(app, l, EnvLocalAILicences); err != nil {
+			logger.Warn("recording an accepted licence failed", "licence", l, "error", err)
+		}
+	}
+	cfg := r.Snapshot().Cfg
+	for _, b := range []struct {
+		p     *aiprovider.Provider
+		job   localai.Job
+		model string
+	}{
+		{cfg.OCRProvider, localai.JobOCR, cfg.OCRModel},
+		{cfg.EmbeddingProvider, localai.JobEmbed, cfg.EmbeddingModel},
+	} {
+		if b.p == nil || !aiprovider.BuiltIn(b.p.SDK) || r.localAI.Ready(b.job, b.model) {
+			continue
+		}
+		model, ok := localai.FindModel(b.job, b.model)
+		if !ok {
+			continue
+		}
+		if !licencesAccepted(app, model) {
+			logger.Warn("a bound model's licence is not accepted; set it up with Manage", "model", model.ID)
+			continue
+		}
+		logger.Info("downloading a bound model", "model", model.ID)
+		r.localAI.Install(model, func(err error, _ bool) {
+			if err != nil {
+				logger.Warn("downloading a bound model failed", "model", model.ID, "error", err)
+				return
+			}
+			if p := r.Snapshot().Cfg.EmbeddingProvider; model.Job == localai.JobEmbed && p != nil && aiprovider.BuiltIn(p.SDK) {
+				r.localAI.WarmEmbeddings()
+			}
+		})
+	}
+}
+
+func licencesAccepted(app core.App, model localai.Model) bool {
+	for _, l := range model.Licences() {
+		if ok, err := localai.Accepted(app, l); err != nil || !ok {
+			return false
+		}
+	}
+	return true
 }
 
 // onlyTokenRotated keeps the hourly ChatGPT token refresh, which saves the

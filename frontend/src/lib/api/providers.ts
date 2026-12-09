@@ -167,7 +167,7 @@ export const SDK_OPTIONS: { value: ProviderSDK; label: string }[] = [
   { value: 'local', label: t('providers.sdkLocal') },
   { value: 'docling', label: t('providers.sdkDocling') },
   { value: 'tavily', label: 'Tavily' },
-  { value: 'lemmary_local_ai', label: 'Lemmary Local AI' },
+  { value: 'lemmary_local_ai', label: 'Lemmary Engine' },
 ]
 
 export function sdkLabel(sdk: ProviderSDK | string) {
@@ -192,9 +192,16 @@ export function isLLMProvider(sdk: string) {
     sdk === 'openrouter' ||
     sdk === 'mistral' ||
     sdk === 'opencode' ||
-    sdk === 'chatgpt' ||
-    sdk === 'lemmary_local_ai'
+    sdk === 'chatgpt'
   )
+}
+
+/**
+ * Mirrors aiprovider.BuiltIn: runs inside the app, set up from its row with
+ * the Lemmary Engine setup rather than given an address or a key.
+ */
+export function isBuiltInProvider(sdk?: string) {
+  return sdk === 'lemmary_local_ai'
 }
 
 /**
@@ -207,14 +214,15 @@ export function requiresSignIn(sdk?: string) {
 
 /**
  * Mirrors aiprovider.Provider.Configured, including the order it asks in: a
- * signed-in SDK by its token, a hosted one by its key, a sidecar by its address.
+ * signed-in SDK by its token, a hosted one by its key, a sidecar by its address,
+ * and the built-in one by nothing.
  */
 export function providerConfigured(
   item: Pick<AIProvider, 'sdk' | 'api_key_set' | 'signed_in' | 'base_url'>,
 ) {
   if (requiresSignIn(item.sdk)) return item.signed_in
   if (requiresAPIKey(item.sdk)) return item.api_key_set
-  return item.base_url.trim() !== ''
+  return isBuiltInProvider(item.sdk) || item.base_url.trim() !== ''
 }
 
 /**
@@ -225,7 +233,8 @@ export function providerConfigured(
 export function canEmbedProvider(sdk: string) {
   return (
     (isLLMProvider(sdk) && sdk !== 'chatgpt' && sdk !== 'opencode' && sdk !== 'anthropic') ||
-    sdk === 'local'
+    sdk === 'local' ||
+    isBuiltInProvider(sdk)
   )
 }
 
@@ -297,7 +306,7 @@ export function keylessProviderHint(sdk?: string) {
   // chatgpt needs no key either, but it is not keyless: the sign-in panel
   // stands where this hint would.
   if (requiresAPIKey(sdk) || requiresSignIn(sdk)) return ''
-  if (sdk === 'lemmary_local_ai') return t('providers.lemmaryLocalAiHint')
+  if (isBuiltInProvider(sdk)) return t('providers.builtInHint')
   return t('providers.keylessHint')
 }
 
@@ -312,7 +321,7 @@ export function keylessProviderHint(sdk?: string) {
 export function providerDocs(sdk?: string) {
   switch (sdk) {
     case 'lemmary_local_ai':
-      return { href: docsUrl('local_ai_macos.html'), label: 'Lemmary Local AI' }
+      return { href: docsUrl('local_ai.html'), label: 'Lemmary Engine' }
     case 'google_vision':
       return { href: docsUrl('google_vision.html'), label: t('providers.docsGoogleVision') }
     case 'chatgpt':
@@ -348,7 +357,6 @@ export function recommendedModel(sdk: string | undefined, purpose: ModelPurpose)
   if (sdk === 'opencode' && purpose === 'llm') return 'gpt-6-luna'
   if (sdk === 'anthropic' && purpose !== 'embedding') return 'claude-opus-5'
   if (sdk === 'local' && purpose === 'embedding') return 'BAAI/bge-m3'
-  if (sdk === 'lemmary_local_ai' && purpose === 'embedding') return 'BAAI/bge-m3'
   return ''
 }
 

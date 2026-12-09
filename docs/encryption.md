@@ -249,11 +249,11 @@ and so every containerised install. Now it refuses to start and says what to do.
   model would be free. Size the tmpfs in `docker-compose.encrypted.yml`
   accordingly before turning `AI_EMBEDDING_MODEL` on, and see
   [AI providers](/ai_providers#what-embeddings-cost).
-- An [embedding model you run yourself](/local_ai_linux) keeps its weights in
-  the memory of the machine that runs it, outside the `app` container's
-  `mem_limit` and outside the tmpfs. Its choice of model still decides the
-  dimension count above: `BAAI/bge-m3`'s 1024 cost less of the vault than a
-  hosted model's 1536.
+- [Lemmary Engine](/local_ai) keeps its downloaded engines and weights in
+  `LOCAL_AI_DIR`, outside the vault: they are public files, not your data. Its
+  embedding server runs inside the `app` container, so its 0.4 GB count against
+  `mem_limit`, and its 768 dimensions cost the vault half of a hosted model's
+  1536.
 - Nothing about the vector index costs an API call. Like the text index it is
   derived data, rebuilt inside the vault from the vectors in `data.db` — so an
   unlock, a restore, or a wiped work directory costs a rebuild, never a second

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   canEmbedProvider,
   canWebSearchProvider,
+  isBuiltInProvider,
   isLLMProvider,
   providerDocs,
   keylessProviderHint,
@@ -60,16 +61,18 @@ describe('providerServesPurpose', () => {
     expect(providerServesPurpose('local', 'ocr')).toBe(false)
   })
 
-  it('offers Lemmary Local AI to every model picker, keyless', () => {
-    for (const purpose of ['llm', 'ocr', 'embedding'] as const) {
-      expect(providerServesPurpose('lemmary_local_ai', purpose)).toBe(true)
-    }
+  it('offers the built-in Lemmary Engine to OCR and embeddings, with nothing to configure', () => {
+    expect(providerServesPurpose('lemmary_local_ai', 'ocr')).toBe(true)
+    expect(providerServesPurpose('lemmary_local_ai', 'embedding')).toBe(true)
+    expect(providerServesPurpose('lemmary_local_ai', 'llm')).toBe(false)
     expect(providerServesPurpose('lemmary_local_ai', 'websearch')).toBe(false)
     expect(requiresAPIKey('lemmary_local_ai')).toBe(false)
-    expect(keylessProviderHint('lemmary_local_ai')).toContain(':5001/v1')
-    expect(recommendedModel('lemmary_local_ai', 'ocr')).toBe('')
-    expect(recommendedModel('lemmary_local_ai', 'embedding')).toBe('BAAI/bge-m3')
-    expect(recommendedModel('lemmary_local_ai', 'llm')).toBe('')
+    expect(isBuiltInProvider('lemmary_local_ai')).toBe(true)
+    expect(
+      providerConfigured({ sdk: 'lemmary_local_ai', api_key_set: false, signed_in: false, base_url: '' }),
+    ).toBe(true)
+    // Bound by the Lemmary Engine setup once its files are downloaded, never guessed.
+    expect(recommendedModel('lemmary_local_ai', 'embedding')).toBe('')
   })
 
   it('offers the docling sidecar to OCR only', () => {
@@ -120,7 +123,7 @@ describe('providerDocs', () => {
   })
 
   it('points each SDK with its own guide there', () => {
-    expect(providerDocs('lemmary_local_ai').href).toBe('/docs/local_ai_macos.html')
+    expect(providerDocs('lemmary_local_ai').href).toBe('/docs/local_ai.html')
     expect(providerDocs('google_vision').href).toBe('/docs/google_vision.html')
     expect(providerDocs('mistral').href).toBe('/docs/guided_ai_setup.html')
   })

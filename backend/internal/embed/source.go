@@ -6,6 +6,7 @@ import (
 
 	"github.com/pocketbase/pocketbase/core"
 
+	"lemmary/backend/internal/ai"
 	"lemmary/backend/internal/config"
 	"lemmary/backend/internal/embedstore"
 	"lemmary/backend/internal/fulltext"
@@ -40,7 +41,7 @@ func SpecFrom(cfg config.Config) (fulltext.VectorSpec, bool) {
 		return fulltext.VectorSpec{}, false
 	}
 	spec := fulltext.VectorSpec{
-		Model: strings.TrimSpace(cfg.EmbeddingModel),
+		Model: ai.StoredModel(strings.TrimSpace(cfg.EmbeddingModel)),
 		Dims:  cfg.EmbeddingDims,
 	}
 	// Dims is 0 until a provider has answered once, and there is nothing to

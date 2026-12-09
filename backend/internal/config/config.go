@@ -631,19 +631,23 @@ func RecordEmbeddingDims(app core.App, dims int) error {
 	recordEmbeddingDimsMu.Lock()
 	defer recordEmbeddingDimsMu.Unlock()
 
-	record, err := app.FindRecordById(CollectionName, SingletonID)
-	if err != nil {
-		return fmt.Errorf("load %s: %w", CollectionName, err)
-	}
-	if int(record.GetFloat("embedding_dims")) == dims {
+	// The transaction keeps a concurrent settings save, which holds no lock of
+	// this package, from being reverted by this one.
+	return app.RunInTransaction(func(txApp core.App) error {
+		record, err := txApp.FindRecordById(CollectionName, SingletonID)
+		if err != nil {
+			return fmt.Errorf("load %s: %w", CollectionName, err)
+		}
+		if int(record.GetFloat("embedding_dims")) == dims {
+			return nil
+		}
+		record.Set("embedding_dims", dims)
+		if err := txApp.Save(record); err != nil {
+			return fmt.Errorf("save embedding_dims: %w", err)
+		}
+		app.Logger().Info("recorded embedding dimensions", "dims", dims)
 		return nil
-	}
-	record.Set("embedding_dims", dims)
-	if err := app.Save(record); err != nil {
-		return fmt.Errorf("save embedding_dims: %w", err)
-	}
-	app.Logger().Info("recorded embedding dimensions", "dims", dims)
-	return nil
+	})
 }
 
 func HasOCR(cfg Config) bool {

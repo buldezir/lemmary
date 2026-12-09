@@ -8,6 +8,7 @@ import (
 	"github.com/pocketbase/pocketbase/core"
 	"lemmary/backend/internal/ai"
 	"lemmary/backend/internal/aiprovider"
+	"lemmary/backend/internal/localai"
 	"lemmary/backend/internal/ocr"
 	"lemmary/backend/internal/websearch"
 )
@@ -157,7 +158,7 @@ func (r *Runtime) WithOverrides(app core.App, o Overrides) (Snapshot, error) {
 
 	if !o.OCR.Empty() {
 		p, model := resolve(o.OCR, aiprovider.PurposeOCR)
-		built, err := buildOCR(app, snap.Cfg, p, model, logger.With("component", "ocr"))
+		built, err := buildOCR(app, snap.Cfg, r.localAI, p, model, logger.With("component", "ocr"))
 		if err != nil {
 			return snap, fmt.Errorf("ocr override: %w", err)
 		}
@@ -183,7 +184,7 @@ func (r *Runtime) WithOverrides(app core.App, o Overrides) (Snapshot, error) {
 	}
 	if !o.Embedding.Empty() {
 		p, model := resolve(o.Embedding, aiprovider.PurposeEmbedding)
-		snap.Embedder = buildEmbedder(app, snap.Cfg, p, model, aiLogger)
+		snap.Embedder = buildEmbedder(app, snap.Cfg, r.localAI, p, model, aiLogger)
 	}
 	return snap, nil
 }
@@ -191,14 +192,14 @@ func (r *Runtime) WithOverrides(app core.App, o Overrides) (Snapshot, error) {
 // buildOCR copies the row before replacing its key: the caller's Provider may be
 // the one hanging off Config, and a chatgpt placeholder key written back there
 // would be published in the next snapshot as though it were real.
-func buildOCR(app core.App, cfg Config, p *aiprovider.Provider, model string, logger *slog.Logger) (ocr.Provider, error) {
+func buildOCR(app core.App, cfg Config, local *localai.Manager, p *aiprovider.Provider, model string, logger *slog.Logger) (ocr.Provider, error) {
 	if p == nil {
 		return nil, nil
 	}
 	row := *p
 	key, opts := providerCredential(app, p, logger)
 	row.APIKey = key
-	return ocr.NewFromAIProvider(row, model, cfg.OCRTimeout, logger, opts...)
+	return ocr.NewFromAIProvider(row, model, local, cfg.OCRTimeout, logger, opts...)
 }
 
 // buildExtractPair builds both from one credential: asking twice would put two
@@ -281,9 +282,13 @@ func buildWebSearch(app core.App, cfg Config, p *aiprovider.Provider, logger *sl
 // binding: it is the width the chunk index was built for, and an embedder asked
 // for a different one writes rows that index discards. An override here is only
 // useful for re-embedding on the model already bound; see the guard in worker.
-func buildEmbedder(app core.App, cfg Config, p *aiprovider.Provider, model string, logger *slog.Logger) ai.Embedder {
+func buildEmbedder(app core.App, cfg Config, local *localai.Manager, p *aiprovider.Provider, model string, logger *slog.Logger) ai.Embedder {
 	if p == nil || !p.Configured() || !aiprovider.CanEmbed(p.SDK) || model == "" {
 		return nil
+	}
+	if aiprovider.BuiltIn(p.SDK) {
+		return ai.NewEmbedder(p.SDK, "", model, localai.EmbeddingsBaseURL, cfg.EmbeddingDims, cfg.OpenAITimeout, logger,
+			local.EmbeddingsClient(cfg.OpenAITimeout))
 	}
 	key, _ := providerCredential(app, p, logger)
 	return ai.NewEmbedder(p.SDK, key, model, p.BaseURL, cfg.EmbeddingDims, cfg.OpenAITimeout, logger)

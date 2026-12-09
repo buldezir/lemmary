@@ -84,7 +84,7 @@ func EmbedDocument(
 	if err != nil {
 		return Result{}, err
 	}
-	if !force && found && IsFresh(state, embedder.Model(), embedder.Dims(), textHash) {
+	if !force && found && IsFresh(state, ai.StoredModel(embedder.Model()), embedder.Dims(), textHash) {
 		return Result{Skipped: true, Chunks: state.ChunkCount, Dims: state.Dims}, nil
 	}
 
@@ -98,7 +98,7 @@ func EmbedDocument(
 		return markNothingToEmbed(app, doc, embedder, textHash, logger)
 	}
 
-	embedded, err := embedder.Embed(ctx, inputs)
+	embedded, err := embedder.Embed(ctx, ai.DocumentInputs(embedder.Model(), inputs))
 	if err != nil {
 		next := time.Now().Add(retryDelay(state.Attempts))
 		if markErr := embedstore.MarkFailed(app.DB(), doc.Id, doc.GetString("user"), err, next); markErr != nil {
@@ -120,7 +120,7 @@ func EmbedDocument(
 	next := embedstore.State{
 		DocumentID:     doc.Id,
 		UserID:         doc.GetString("user"),
-		Model:          embedder.Model(),
+		Model:          ai.StoredModel(embedder.Model()),
 		Dims:           dims,
 		ChunkerVersion: chunk.Version,
 		TextHash:       textHash,
@@ -181,7 +181,7 @@ func emptyState(doc *core.Record, embedder ai.Embedder, textHash string) embedst
 	return embedstore.State{
 		DocumentID:     doc.Id,
 		UserID:         doc.GetString("user"),
-		Model:          embedder.Model(),
+		Model:          ai.StoredModel(embedder.Model()),
 		Dims:           embedder.Dims(),
 		ChunkerVersion: chunk.Version,
 		TextHash:       textHash,

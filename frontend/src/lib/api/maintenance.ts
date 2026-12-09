@@ -134,7 +134,7 @@ export async function getActiveJobCounts(): Promise<ActiveJobCounts> {
 }
 
 export type QueueHold = {
-  hold: '' | 'schedule' | 'offline'
+  hold: '' | 'schedule' | 'offline' | 'installing'
   /** For a schedule hold: when the window opens, HH:MM in `timezone` (empty is UTC). */
   resumes_at?: string
   timezone?: string

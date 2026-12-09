@@ -3,10 +3,12 @@ package config
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
 	"lemmary/backend/internal/aiprovider"
+	"lemmary/backend/internal/localai"
 	"lemmary/backend/internal/strutil"
 )
 
@@ -36,6 +38,11 @@ type AIEnv struct {
 	// Seed-only in both modes; managed mode does not reset these on restart.
 	DeepSearchLanguages string
 	ExtractionPromptVer string
+
+	// LocalAILicences are the built-in provider's licences the operator accepts
+	// in LOCAL_AI_ACCEPT_LICENCES, recorded on every boot. A seeded built-in
+	// model needs its own listed here.
+	LocalAILicences []localai.Licence
 
 	// ModelCatalogURL is where a model's context window is looked up, so a
 	// research turn can be shown against it. Never blank as read from the
@@ -81,6 +88,11 @@ const (
 	EnvWebSearchAPIKey  = "WEB_SEARCH_API_KEY"
 	EnvWebSearchBaseURL = "WEB_SEARCH_BASE_URL"
 
+	// EnvLocalAILicences accepts licences of the built-in provider's models, a
+	// comma-separated list of gemma and ocria. Naming one is the operator
+	// accepting its terms, the way an admin does in the setup.
+	EnvLocalAILicences = "LOCAL_AI_ACCEPT_LICENCES"
+
 	EnvOCRSDK     = "OCR_SDK"
 	EnvOCRAPIKey  = "OCR_API_KEY"
 	EnvOCRBaseURL = "OCR_BASE_URL"
@@ -120,8 +132,22 @@ func AIEnvFromEnv() (AIEnv, error) {
 	if err != nil {
 		return AIEnv{}, err
 	}
+	// The embedding binding is seeded from the language model's spec; a
+	// defaulted model has to reach it too.
+	if llm.EmbeddingModel == "" {
+		llm.EmbeddingModel = embedding.Model
+	}
 	webSearch, err := parseWebSearch()
 	if err != nil {
+		return AIEnv{}, err
+	}
+	// Before the licence check: on a managed instance the provider is not
+	// offered at all, which is the answer worth giving.
+	if managed && (aiprovider.BuiltIn(ocr.SDK) || aiprovider.BuiltIn(embedding.SDK)) {
+		return AIEnv{}, fmt.Errorf("%s=1 cannot use %s: the built-in provider is not offered on a managed instance",
+			EnvManaged, aiprovider.SDKLemmaryLocalAI)
+	}
+	if env.LocalAILicences, err = parseLocalAI(ocr, embedding, llm.EmbeddingModel); err != nil {
 		return AIEnv{}, err
 	}
 	env.Providers = aiprovider.Bootstrap{LLM: llm, OCR: ocr, Embedding: embedding, WebSearch: webSearch}
@@ -260,7 +286,11 @@ func parseOCR(llm aiprovider.ProviderSpec) (aiprovider.ProviderSpec, error) {
 	if err := missingAddress(EnvOCRSDK, sdk, EnvOCRBaseURL, baseURL); err != nil {
 		return aiprovider.ProviderSpec{}, err
 	}
-	model = strutil.FirstNonEmpty(model, aiprovider.DefaultOCRModel(sdk))
+	// OCRia-nano reads scans far better than Tesseract; its licence still has
+	// to be named in LOCAL_AI_ACCEPT_LICENCES, which parseLocalAI checks.
+	if aiprovider.BuiltIn(sdk) && model == "" {
+		model = localai.ModelOCRiaNano
+	}
 	if aiprovider.RequiresOCRModel(sdk) && model == "" {
 		if sdk == llm.SDK {
 			model = llm.Model
@@ -313,7 +343,11 @@ func parseEmbedding(llm aiprovider.ProviderSpec) (aiprovider.ProviderSpec, error
 	if !aiprovider.CanEmbed(sdk) {
 		return aiprovider.ProviderSpec{}, fmt.Errorf(
 			"%s=%q cannot serve embeddings (want one of %s)",
-			EnvAIEmbeddingSDK, sdk, strings.Join(aiprovider.EmbeddingSDKs(), ", "))
+			EnvAIEmbeddingSDK, sdk, strings.Join(aiprovider.EnvEmbeddingSDKs(), ", "))
+	}
+	// The built-in provider has one embedding model, so there is nothing to ask.
+	if aiprovider.BuiltIn(sdk) && model == "" {
+		model = localai.ModelEmbeddingGemma
 	}
 	if model == "" {
 		return aiprovider.ProviderSpec{}, fmt.Errorf(
@@ -344,6 +378,60 @@ func parseEmbedding(llm aiprovider.ProviderSpec) (aiprovider.ProviderSpec, error
 		BaseURL: aiprovider.NormalizeBaseURL(sdk, baseURL),
 		Model:   model,
 	}, nil
+}
+
+// parseLocalAI reads LOCAL_AI_ACCEPT_LICENCES and checks what OCR_SDK and
+// AI_EMBEDDING_SDK name of the built-in provider: a model it has, and the
+// licence that model needs accepted. Refused at boot rather than seeded
+// half-done: a row bound to a model it may never download reads as working.
+func parseLocalAI(ocr, embedding aiprovider.ProviderSpec, embeddingModel string) ([]localai.Licence, error) {
+	var accepted []localai.Licence
+	for part := range strings.SplitSeq(os.Getenv(EnvLocalAILicences), ",") {
+		id := localai.Licence(strings.ToLower(strings.TrimSpace(part)))
+		if id == "" {
+			continue
+		}
+		if _, ok := localai.FindTerms(id); !ok {
+			return nil, fmt.Errorf("%s names %q; want gemma, ocria or both", EnvLocalAILicences, id)
+		}
+		accepted = append(accepted, id)
+	}
+	for _, seeded := range []struct {
+		sdkVar, modelVar string
+		spec             aiprovider.ProviderSpec
+		job              localai.Job
+		model            string
+	}{
+		{EnvOCRSDK, EnvOCRModel, ocr, localai.JobOCR, ocr.Model},
+		{EnvAIEmbeddingSDK, EnvAIEmbeddingModel, embedding, localai.JobEmbed, embeddingModel},
+	} {
+		if !aiprovider.BuiltIn(seeded.spec.SDK) {
+			continue
+		}
+		model, ok := localai.FindModel(seeded.job, seeded.model)
+		if !ok {
+			return nil, fmt.Errorf("%s=%q has no model %q for %s (want one of %s)", seeded.sdkVar, seeded.spec.SDK,
+				seeded.model, seeded.modelVar, strings.Join(localModelIDs(seeded.job), ", "))
+		}
+		for _, l := range model.Licences() {
+			if !slices.Contains(accepted, l) {
+				terms, _ := localai.FindTerms(l)
+				return nil, fmt.Errorf("%s=%s with model %s needs %s=%s: listing it there accepts the model's licence terms (%s)",
+					seeded.sdkVar, seeded.spec.SDK, seeded.model, EnvLocalAILicences, l, terms.URL)
+			}
+		}
+	}
+	return accepted, nil
+}
+
+func localModelIDs(job localai.Job) []string {
+	var ids []string
+	for _, m := range localai.Models {
+		if m.Job == job {
+			ids = append(ids, m.ID)
+		}
+	}
+	return ids
 }
 
 // missingAddress refuses an SDK that needs an address and has no default one,

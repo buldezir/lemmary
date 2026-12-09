@@ -5,6 +5,7 @@
 frontend/.vitepress/cache/
 frontend/.vitepress/dist/
 backend/pb_data/
+backend/local_ai/
 *.test
 
 # FAISS extracted from the image's faiss stage:

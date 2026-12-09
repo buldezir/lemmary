@@ -7,8 +7,6 @@ import (
 	"strings"
 
 	"github.com/pocketbase/pocketbase/core"
-
-	"lemmary/backend/internal/strutil"
 )
 
 // DefaultExtractModel is the fallback when nothing names a model. One copy so
@@ -34,12 +32,13 @@ type ProviderSpec struct {
 }
 
 // Configured is whether this spec names a provider the app can actually reach:
-// a credential for a hosted SDK, and for a sidecar, which has none to have,
-// naming the SDK and having an address. Keying it on the API key for everything
-// would silently drop a keyless provider before Apply ever saw it.
+// a credential for a hosted SDK, for a sidecar, which has none to have, naming
+// the SDK and having an address, and for the built-in one naming it. Keying it
+// on the API key for everything would silently drop a keyless provider before
+// Apply ever saw it.
 func (s ProviderSpec) Configured() bool {
 	if !RequiresAPIKey(s.SDK) {
-		return s.Requested() && strings.TrimSpace(s.BaseURL) != ""
+		return s.Requested() && (!RequiresBaseURL(s.SDK) || strings.TrimSpace(s.BaseURL) != "")
 	}
 	return strings.TrimSpace(s.APIKey) != ""
 }
@@ -82,7 +81,7 @@ func (b Bootstrap) OCRModel() string {
 	if b.OCR.Requested() {
 		return b.OCR.Model
 	}
-	return strutil.FirstNonEmpty(DefaultOCRModel(b.LLM.SDK), b.LLM.Model)
+	return b.LLM.Model
 }
 
 func (b Bootstrap) OCRSDK() string {

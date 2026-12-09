@@ -1,6 +1,50 @@
 package i18n
 
 var catalog = map[string]map[string]string{
+	"%s is not installed; set it up with Manage on the Lemmary Engine provider first": {
+		"de": "%s ist nicht installiert; richten Sie es zuerst über „Verwalten“ beim Anbieter Lemmary Engine ein",
+		"ru": "%s не установлена; сначала настройте её через «Управлять» у провайдера Lemmary Engine",
+	},
+	"Lemmary Engine is already added. Choose Manage on it instead.": {
+		"de": "Die Lemmary Engine ist bereits hinzugefügt. Wählen Sie stattdessen bei ihr „Verwalten“.",
+		"ru": "Lemmary Engine уже добавлен. Вместо этого выберите у него «Управлять».",
+	},
+	"Unassign this provider from every job before switching it to Lemmary Engine.": {
+		"de": "Lösen Sie diesen Anbieter von allen Aufgaben, bevor Sie ihn auf die Lemmary Engine umstellen.",
+		"ru": "Прежде чем переключить этого провайдера на Lemmary Engine, отвяжите его от всех задач.",
+	},
+	"Lemmary Engine is not set up for this. Open Admin → AI → Providers and choose Manage on it.": {
+		"de": "Die Lemmary Engine ist dafür nicht eingerichtet. Öffnen Sie Admin → KI → Anbieter und wählen Sie dort „Verwalten“.",
+		"ru": "Lemmary Engine для этого не настроен. Откройте «Админ-панель → ИИ → Провайдеры» и выберите «Управлять».",
+	},
+	"Accept the model's licence before downloading it.": {
+		"de": "Akzeptieren Sie die Lizenz des Modells, bevor Sie es herunterladen.",
+		"ru": "Примите лицензию модели, прежде чем её скачивать.",
+	},
+	"Choose a Lemmary Engine provider.": {
+		"de": "Wählen Sie einen Lemmary-Engine-Anbieter.",
+		"ru": "Выберите провайдера Lemmary Engine.",
+	},
+	"Failed to read the accepted licences.": {
+		"de": "Die akzeptierten Lizenzen konnten nicht gelesen werden.",
+		"ru": "Не удалось прочитать принятые лицензии.",
+	},
+	"Failed to record the accepted licence.": {
+		"de": "Die akzeptierte Lizenz konnte nicht gespeichert werden.",
+		"ru": "Не удалось сохранить принятие лицензии.",
+	},
+	"Failed to read the settings.": {
+		"de": "Die Einstellungen konnten nicht gelesen werden.",
+		"ru": "Не удалось прочитать настройки.",
+	},
+	"Unknown licence.": {
+		"de": "Unbekannte Lizenz.",
+		"ru": "Неизвестная лицензия.",
+	},
+	"Unknown Lemmary Engine model.": {
+		"de": "Unbekanntes Lemmary-Engine-Modell.",
+		"ru": "Неизвестная модель Lemmary Engine.",
+	},
 	"%s is limited to %d characters.": {
 		"de": "%s ist auf %d Zeichen begrenzt.",
 		"ru": "%s: не более %d символов.",

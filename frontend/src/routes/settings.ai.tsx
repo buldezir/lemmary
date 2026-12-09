@@ -54,11 +54,13 @@ export function SettingsAIPage() {
   )
   const {
     form,
+    saved,
     loading,
     error,
     status,
     updateField,
     save,
+    reload: reloadSettings,
   } = useSettingsForm<Bindings>((settings) => ({
     ocr_provider_id: settings.ocr_provider_id,
     ocr_model: settings.ocr_model,
@@ -90,6 +92,8 @@ export function SettingsAIPage() {
       <ProvidersBlock
         providers={providers ?? []}
         onChanged={reloadProviders}
+        bindings={saved ?? form}
+        onBindingsChanged={reloadSettings}
       />
 
       <form onSubmit={onSubmit}>
@@ -163,7 +167,7 @@ export function SettingsAIPage() {
                     </DocsLink>
                   ),
                   localLink: (
-                    <DocsLink href={docsUrl('local_ai_macos.html')}>
+                    <DocsLink href={docsUrl('local_ai.html')}>
                       {t('settingsAi.embeddingsLocalLink')}
                     </DocsLink>
                   ),

@@ -16,7 +16,7 @@ func clearAIEnv(t *testing.T) {
 		EnvManaged, EnvWritableUntil, EnvAISDK, EnvAIAPIKey, EnvAIBaseURL, EnvAIModel, EnvAIResearchModel, EnvAIEmbeddingModel,
 		EnvAIEmbeddingSDK, EnvAIEmbeddingAPIKey, EnvAIEmbeddingBaseURL,
 		EnvOCRSDK, EnvOCRAPIKey, EnvOCRBaseURL, EnvOCRModel,
-		EnvWebSearchSDK, EnvWebSearchAPIKey, EnvWebSearchBaseURL,
+		EnvWebSearchSDK, EnvWebSearchAPIKey, EnvWebSearchBaseURL, EnvLocalAILicences,
 		"NEAR_DUPLICATE_DETECTION_ENABLED",
 		"NEAR_DUPLICATE_THRESHOLD", "OCR_TIMEOUT_SEC", "AI_TIMEOUT_SEC",
 		"WORKER_TIMEOUT_SEC", "WORKER_MAX_RETRIES", "DEEP_SEARCH_LANGUAGES",
@@ -547,63 +547,64 @@ func TestResearchModelRidesOnTheLLMProvider(t *testing.T) {
 	}
 }
 
-// Lemmary Local AI runs its OCR engine only for an OCR id, so OCR riding the
-// language model's row must not inherit AI_MODEL.
-func TestLemmaryLocalAISeedsWithoutAKeyAndReadsWithVision(t *testing.T) {
-	clearAIEnv(t)
-	t.Setenv(EnvAISDK, aiprovider.SDKLemmaryLocalAI)
-	t.Setenv(EnvAIBaseURL, "http://mac.lan:5001/v1")
-	t.Setenv(EnvAIModel, "gemma-4-e4b")
-
-	env, err := AIEnvFromEnv()
-	if err != nil {
-		t.Fatalf("AIEnvFromEnv: %v", err)
-	}
-	if !env.Providers.LLM.Configured() {
-		t.Fatal("an address alone should configure it")
-	}
-	if got := env.Providers.OCRModel(); got != "apple-vision-ocr" {
-		t.Fatalf("ocr model = %q, want apple-vision-ocr", got)
-	}
-
-	t.Setenv(EnvOCRSDK, aiprovider.SDKLemmaryLocalAI)
-	env, err = AIEnvFromEnv()
-	if err != nil {
-		t.Fatalf("AIEnvFromEnv with OCR_SDK: %v", err)
-	}
-	if got := env.Providers.OCRModel(); got != "apple-vision-ocr" {
-		t.Fatalf("ocr model with OCR_SDK = %q, want apple-vision-ocr", got)
-	}
-
-	t.Setenv(EnvOCRModel, "lightonocr-2")
-	env, err = AIEnvFromEnv()
-	if err != nil {
-		t.Fatalf("AIEnvFromEnv with OCR_MODEL: %v", err)
-	}
-	if got := env.Providers.OCRModel(); got != "lightonocr-2" {
-		t.Fatalf("ocr model with OCR_MODEL = %q, want lightonocr-2", got)
-	}
-}
-
-// It has no default address, so each block naming it without one is refused
-// rather than seeding a row that points nowhere.
-func TestLemmaryLocalAIWithoutAnAddressIsRefused(t *testing.T) {
-	cases := map[string]map[string]string{
-		EnvAIBaseURL: {EnvAISDK: aiprovider.SDKLemmaryLocalAI, EnvAIModel: "gemma-4-e4b"},
-		EnvOCRBaseURL: {EnvAIAPIKey: "sk-test", EnvAIModel: "some-model",
-			EnvOCRSDK: aiprovider.SDKLemmaryLocalAI},
-		EnvAIEmbeddingBaseURL: {EnvAIAPIKey: "sk-test", EnvAIModel: "some-model",
-			EnvAIEmbeddingSDK: aiprovider.SDKLemmaryLocalAI, EnvAIEmbeddingModel: "BAAI/bge-m3"},
-	}
-	for missing, vars := range cases {
-		t.Run(missing, func(t *testing.T) {
+// The built-in provider can be seeded for OCR and embeddings, never as the
+// language model, and a model under licence terms only with those terms
+// accepted in LOCAL_AI_ACCEPT_LICENCES.
+func TestLemmaryEngineFromTheEnvironment(t *testing.T) {
+	base := map[string]string{EnvAIAPIKey: "sk-test", EnvAIModel: "some-model"}
+	for name, tc := range map[string]struct {
+		vars    map[string]string
+		wantErr       string
+		wantOCR       string
+		wantEmbedding string
+	}{
+		"not as the language model": {vars: map[string]string{EnvAISDK: aiprovider.SDKLemmaryLocalAI}, wantErr: EnvAISDK},
+		"OCR defaults to OCRia-nano, whose licence must be accepted": {vars: map[string]string{EnvOCRSDK: aiprovider.SDKLemmaryLocalAI},
+			wantErr: EnvLocalAILicences + "=ocria"},
+		"OCRia-nano by default, licence accepted": {vars: map[string]string{EnvOCRSDK: aiprovider.SDKLemmaryLocalAI,
+			EnvLocalAILicences: "ocria"}, wantOCR: "ocria-nano"},
+		"Tesseract needs no licence": {vars: map[string]string{EnvOCRSDK: aiprovider.SDKLemmaryLocalAI, EnvOCRModel: "tesseract"},
+			wantOCR: "tesseract"},
+		"a model it does not have": {vars: map[string]string{EnvOCRSDK: aiprovider.SDKLemmaryLocalAI, EnvOCRModel: "lightonocr-2"},
+			wantErr: "tesseract, ocria-nano"},
+		"embeddings without the Gemma terms": {vars: map[string]string{EnvAIEmbeddingSDK: aiprovider.SDKLemmaryLocalAI,
+			EnvAIEmbeddingModel: "embeddinggemma-300m"}, wantErr: EnvLocalAILicences + "=gemma"},
+		"embeddings with them": {vars: map[string]string{EnvAIEmbeddingSDK: aiprovider.SDKLemmaryLocalAI,
+			EnvAIEmbeddingModel: "embeddinggemma-300m", EnvLocalAILicences: " Gemma , ocria"}, wantEmbedding: "embeddinggemma-300m"},
+		"its only embedding model needs no naming": {vars: map[string]string{EnvAIEmbeddingSDK: aiprovider.SDKLemmaryLocalAI,
+			EnvLocalAILicences: "gemma"}, wantEmbedding: "embeddinggemma-300m"},
+		"nor to be named to need its licence": {vars: map[string]string{EnvAIEmbeddingSDK: aiprovider.SDKLemmaryLocalAI},
+			wantErr: EnvLocalAILicences + "=gemma"},
+		"an unknown licence":  {vars: map[string]string{EnvLocalAILicences: "gemma,mit"}, wantErr: `"mit"`},
+		"not when managed": {vars: map[string]string{EnvManaged: "1", EnvOCRSDK: aiprovider.SDKLemmaryLocalAI},
+			wantErr: "managed"},
+	} {
+		t.Run(name, func(t *testing.T) {
 			clearAIEnv(t)
-			for k, v := range vars {
+			for k, v := range base {
 				t.Setenv(k, v)
 			}
-			_, err := AIEnvFromEnv()
-			if err == nil || !strings.Contains(err.Error(), missing) {
-				t.Fatalf("err = %v, want one naming %s", err, missing)
+			for k, v := range tc.vars {
+				t.Setenv(k, v)
+			}
+			env, err := AIEnvFromEnv()
+			if tc.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("err = %v, want one naming %s", err, tc.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.vars[EnvOCRSDK] != "" && !env.Providers.OCR.Configured() {
+				t.Fatalf("OCR spec %+v is not seedable", env.Providers.OCR)
+			}
+			if tc.wantEmbedding != "" && env.Providers.LLM.EmbeddingModel != tc.wantEmbedding {
+				t.Fatalf("embedding model = %q, want %q", env.Providers.LLM.EmbeddingModel, tc.wantEmbedding)
+			}
+			if tc.wantOCR != "" && env.Providers.OCRModel() != tc.wantOCR {
+				t.Fatalf("OCR model = %q, want %q", env.Providers.OCRModel(), tc.wantOCR)
 			}
 		})
 	}

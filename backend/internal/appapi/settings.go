@@ -14,6 +14,7 @@ import (
 	"lemmary/backend/internal/aiprovider"
 	"lemmary/backend/internal/config"
 	"lemmary/backend/internal/i18n"
+	"lemmary/backend/internal/localai"
 	"lemmary/backend/internal/strutil"
 )
 
@@ -183,7 +184,12 @@ func handlePatchSettings(app core.App, rt *config.Runtime) func(*core.RequestEve
 			if err != nil {
 				return err
 			}
+			ocrBefore, embeddingBefore := ocrBinding(record), embeddingBinding(record)
 			if err := applySettingsPatch(txApp, record, req); err != nil {
+				patchErr = err
+				return err
+			}
+			if err := checkBuiltInInstalled(txApp, record, rt.LocalAI(), ocrBefore, embeddingBefore); err != nil {
 				patchErr = err
 				return err
 			}
@@ -373,6 +379,39 @@ func applyMCPPatch(record *core.Record, capabilities *[]string) error {
 		}
 	}
 	record.Set("mcp_capabilities", *capabilities)
+	return nil
+}
+
+func ocrBinding(record *core.Record) string {
+	return strings.TrimSpace(record.GetString("ocr_provider_id")) + "|" +
+		strings.TrimSpace(record.GetString("ocr_model"))
+}
+
+// checkBuiltInInstalled refuses binding a job to a built-in model whose files
+// are not downloaded, which would fail every document. Only a changed binding
+// is checked: an install whose volume was lost must not block saving the rest
+// of Settings.
+func checkBuiltInInstalled(app core.App, record *core.Record, local *localai.Manager, ocrBefore, embeddingBefore string) error {
+	for _, b := range []struct {
+		job           localai.Job
+		before, after string
+		field, model  string
+	}{
+		{localai.JobOCR, ocrBefore, ocrBinding(record), "ocr_provider_id", "ocr_model"},
+		{localai.JobEmbed, embeddingBefore, embeddingBinding(record), "embedding_provider_id", "embedding_model"},
+	} {
+		if b.before == b.after || strings.TrimSpace(record.GetString(b.field)) == "" {
+			continue
+		}
+		p, err := aiprovider.FindByID(app, strings.TrimSpace(record.GetString(b.field)))
+		if err != nil || p == nil || !aiprovider.BuiltIn(p.SDK) {
+			continue
+		}
+		model := strings.TrimSpace(record.GetString(b.model))
+		if !local.Ready(b.job, model) {
+			return errInvalid("%s is not installed; set it up with Manage on the Lemmary Engine provider first", model)
+		}
+	}
 	return nil
 }
 

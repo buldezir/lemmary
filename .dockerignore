@@ -6,6 +6,7 @@
 **/.env.*
 **/node_modules
 backend/pb_data*
+backend/local_ai
 # FAISS extracted from the faiss stage, and anything else exported out of a
 # build: sending a build's own output back as its context is pure waste.
 .faiss

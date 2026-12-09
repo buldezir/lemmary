@@ -106,6 +106,9 @@ func TestPageCountOfUploadNilFile(t *testing.T) {
 func TestPageCountOfUploadRemovesItsTempFile(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("TMPDIR", dir)
+	// The PDFium worker puts its go-plugin socket in TMPDIR too, and the pool
+	// lets the worker exit, removing it, only after the call has returned.
+	t.Setenv("PLUGIN_UNIX_SOCKET_DIR", t.TempDir())
 
 	file := uploadFromBytes(t, "scan.pdf", testpdf.Multipage(2))
 	if got := PageCountOfUpload(nil, file); got != 2 {

@@ -201,3 +201,60 @@ func TestPatchProviderKeepsAnUnchangedSDKEditable(t *testing.T) {
 		t.Fatalf("patch = %d %s", rec.Code, rec.Body)
 	}
 }
+
+// Lemmary Engine is the app's own engine: one row, whether added or switched
+// to, and that row stays editable.
+func TestOnlyOneLemmaryEngine(t *testing.T) {
+	app := bootQueueApp(t)
+	rt := &config.Runtime{}
+	create := func(body string) (int, providerResponse) {
+		rec := callManaged(t, handleCreateProvider(app, rt), http.MethodPost, "", body)
+		var out providerResponse
+		_ = json.Unmarshal(rec.Body.Bytes(), &out)
+		return rec.Code, out
+	}
+	code, engine := create(`{"sdk":"lemmary_local_ai"}`)
+	if code != http.StatusCreated {
+		t.Fatalf("first = %d", code)
+	}
+	if code, _ := create(`{"sdk":"lemmary_local_ai","alias":"Second"}`); code != http.StatusConflict {
+		t.Fatalf("second = %d, want 409", code)
+	}
+	_, docling := create(`{"sdk":"docling"}`)
+	if rec := callManaged(t, handlePatchProvider(app, rt), http.MethodPatch, docling.ID, `{"sdk":"lemmary_local_ai"}`); rec.Code != http.StatusConflict {
+		t.Fatalf("switch to a second = %d %s, want 409", rec.Code, rec.Body)
+	}
+	if rec := callManaged(t, handlePatchProvider(app, rt), http.MethodPatch, engine.ID, `{"sdk":"lemmary_local_ai","alias":"Engine"}`); rec.Code != http.StatusOK {
+		t.Fatalf("editing the one = %d %s", rec.Code, rec.Body)
+	}
+}
+
+// A row bound to another SDK's OCR or embedding model must not become the
+// engine, which runs only its own installed models.
+func TestBoundProviderCannotBecomeLemmaryEngine(t *testing.T) {
+	app := bootQueueApp(t)
+	rt := &config.Runtime{}
+	rec := callManaged(t, handleCreateProvider(app, rt), http.MethodPost, "", `{"sdk":"openai","api_key":"sk-test"}`)
+	var created providerResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	settings, err := config.FindSettingsRecord(app, rt.Env())
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.Set(embeddingBindingField, created.ID)
+	if err := app.Save(settings); err != nil {
+		t.Fatal(err)
+	}
+	if rec := callManaged(t, handlePatchProvider(app, rt), http.MethodPatch, created.ID, `{"sdk":"lemmary_local_ai"}`); rec.Code != http.StatusConflict {
+		t.Fatalf("switch while bound = %d %s, want 409", rec.Code, rec.Body)
+	}
+	settings.Set(embeddingBindingField, "")
+	if err := app.Save(settings); err != nil {
+		t.Fatal(err)
+	}
+	if rec := callManaged(t, handlePatchProvider(app, rt), http.MethodPatch, created.ID, `{"sdk":"lemmary_local_ai"}`); rec.Code != http.StatusOK {
+		t.Fatalf("switch once unbound = %d %s", rec.Code, rec.Body)
+	}
+}

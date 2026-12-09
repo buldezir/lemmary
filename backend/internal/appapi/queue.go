@@ -39,7 +39,8 @@ type discardResult struct {
 }
 
 type queueHold struct {
-	// worker.HoldSchedule, worker.HoldOffline, or empty while jobs may run.
+	// worker.HoldSchedule, worker.HoldOffline, worker.HoldInstalling, or empty
+	// while jobs may run.
 	Hold string `json:"hold"`
 	// For a schedule hold: the window's "15:04" start in its IANA zone, empty
 	// being UTC.

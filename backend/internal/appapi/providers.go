@@ -1,11 +1,14 @@
 package appapi
 
 import (
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"strings"
 
+	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
 
 	"lemmary/backend/internal/aiprovider"
@@ -125,6 +128,9 @@ func handleCreateProvider(app core.App, rt *config.Runtime) func(*core.RequestEv
 		if !aiprovider.ValidSDK(sdk) {
 			return writeError(e, http.StatusBadRequest, invalidSDKMessage())
 		}
+		if refused, err := refuseSecondBuiltIn(e, app, sdk, ""); refused {
+			return err
+		}
 		alias := ""
 		if req.Alias != nil {
 			alias = strings.TrimSpace(*req.Alias)
@@ -170,10 +176,28 @@ func handleCreateProvider(app core.App, rt *config.Runtime) func(*core.RequestEv
 	}
 }
 
+// refuseSecondBuiltIn keeps the built-in provider to one row: it is this app's
+// own engine, so a second row would be the same downloads under another name.
+func refuseSecondBuiltIn(e *core.RequestEvent, app core.App, sdk, providerID string) (bool, error) {
+	if !aiprovider.BuiltIn(sdk) {
+		return false, nil
+	}
+	_, err := app.FindFirstRecordByFilter(aiprovider.CollectionName, "sdk = {:sdk} && id != {:id}",
+		dbx.Params{"sdk": aiprovider.SDKLemmaryLocalAI, "id": providerID})
+	switch {
+	case err == nil:
+		return true, writeError(e, http.StatusConflict, "Lemmary Engine is already added. Choose Manage on it instead.")
+	case errors.Is(err, sql.ErrNoRows):
+		return false, nil
+	default:
+		return true, writeError(e, http.StatusInternalServerError, "Failed to list providers.")
+	}
+}
+
 // missingProviderField is the 400 message for what an SDK cannot run without,
 // or empty. A local provider carries an address where a hosted one carries a
 // credential, with no public endpoint to fall back on. NormalizeBaseURL fills in
-// the compose default for the sidecars; Lemmary Local AI has none to fill in.
+// the compose default for the sidecars.
 func missingProviderField(sdk, apiKey, baseURL string) string {
 	if apiKey == "" && aiprovider.RequiresAPIKey(sdk) {
 		return "api_key is required."
@@ -234,7 +258,7 @@ func handlePatchProvider(app core.App, rt *config.Runtime) func(*core.RequestEve
 		switched := false
 		if req.SDK != nil {
 			sdk = strings.TrimSpace(*req.SDK)
-			if refused, err := refuseProviderSDKSwitch(e, app, rt, record.Id, sdk); refused {
+			if refused, err := refuseProviderSDKSwitch(e, app, rt, record, sdk); refused {
 				return err
 			}
 			switched = sdk != record.GetString("sdk")
@@ -268,11 +292,18 @@ func handlePatchProvider(app core.App, rt *config.Runtime) func(*core.RequestEve
 	}
 }
 
-func refuseProviderSDKSwitch(e *core.RequestEvent, app core.App, rt *config.Runtime, providerID, sdk string) (bool, error) {
+func refuseProviderSDKSwitch(e *core.RequestEvent, app core.App, rt *config.Runtime, record *core.Record, sdk string) (bool, error) {
+	providerID := record.Id
 	if !aiprovider.ValidSDK(sdk) {
 		return true, writeError(e, http.StatusBadRequest, invalidSDKMessage())
 	}
-	if aiprovider.IsLLM(sdk) && aiprovider.CanEmbed(sdk) && aiprovider.CanOCR(sdk) && aiprovider.CanWebSearch(sdk) {
+	if refused, err := refuseSecondBuiltIn(e, app, sdk, providerID); refused {
+		return true, err
+	}
+	// The built-in models are installed and bound from Manage, so a row bound
+	// to another SDK's models must not become one.
+	toBuiltIn := aiprovider.BuiltIn(sdk) && record.GetString("sdk") != sdk
+	if !toBuiltIn && aiprovider.IsLLM(sdk) && aiprovider.CanEmbed(sdk) && aiprovider.CanOCR(sdk) && aiprovider.CanWebSearch(sdk) {
 		return false, nil
 	}
 	// A failed settings lookup must not skip these guards: a bound provider could
@@ -281,6 +312,9 @@ func refuseProviderSDKSwitch(e *core.RequestEvent, app core.App, rt *config.Runt
 	if err != nil {
 		app.Logger().Error("provider patch: settings lookup failed", "error", err)
 		return true, writeError(e, http.StatusInternalServerError, "Failed to verify provider usage.")
+	}
+	if toBuiltIn && aiprovider.ReferencedBySettings(settings, providerID) {
+		return true, writeError(e, http.StatusConflict, "Unassign this provider from every job before switching it to Lemmary Engine.")
 	}
 	if !aiprovider.IsLLM(sdk) && boundTo(settings, providerID, llmBindingFields...) {
 		return true, writeErrorf(e, http.StatusConflict, "Provider is bound to extraction or research and must stay an LLM SDK (%s).", strings.Join(aiprovider.LLMSDKs(), ", "))

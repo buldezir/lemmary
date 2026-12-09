@@ -17,9 +17,11 @@ fi
 # setpriv: util-linux is Essential on Debian, so nothing to install.
 # --init-groups, or the process keeps root's supplementary groups.
 if [ "$(id -u)" = "0" ]; then
-    if [ -d /app/pb_data ] && [ "$(stat -c %u /app/pb_data)" != "$(id -u app)" ]; then
-        chown -R app:app /app/pb_data
-    fi
+    for dir in /app/pb_data /app/local_ai; do
+        if [ -d "$dir" ] && [ "$(stat -c %u "$dir")" != "$(id -u app)" ]; then
+            chown -R app:app "$dir"
+        fi
+    done
     exec setpriv --reuid=app --regid=app --init-groups /app/lemmary "$@"
 fi
 

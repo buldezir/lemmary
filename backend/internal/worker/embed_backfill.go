@@ -12,6 +12,7 @@ import (
 
 	"github.com/pocketbase/pocketbase/core"
 
+	"lemmary/backend/internal/ai"
 	"lemmary/backend/internal/aiprovider"
 	"lemmary/backend/internal/chunk"
 	"lemmary/backend/internal/config"
@@ -267,7 +268,7 @@ func (b *Backfiller) embedBatch(
 	batch int,
 	logger *slog.Logger,
 ) (batchResult, error) {
-	model := snap.Embedder.Model()
+	model := ai.StoredModel(snap.Embedder.Model())
 	dims := snap.Cfg.EmbeddingDims
 	ids, err := embedstore.Candidates(b.app.DB(), model, dims, chunk.Version, batch, time.Now())
 	if err != nil {
@@ -318,7 +319,7 @@ func (b *Backfiller) remaining(snap config.Snapshot) int {
 		return 0
 	}
 	stats, err := embedstore.LoadStats(
-		b.app.DB(), snap.Embedder.Model(), snap.Cfg.EmbeddingDims, chunk.Version, time.Now())
+		b.app.DB(), ai.StoredModel(snap.Embedder.Model()), snap.Cfg.EmbeddingDims, chunk.Version, time.Now())
 	if err != nil {
 		return 0
 	}

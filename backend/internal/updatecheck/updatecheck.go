@@ -91,24 +91,38 @@ func checkFor(version, revision string) func(context.Context) (Status, error) {
 	return nil
 }
 
+// checkRelease takes the highest version among the published releases rather
+// than GitHub's "latest": the repository also publishes runtime-* prereleases
+// (binaries the built-in Lemmary Engine downloads), and one marked latest by mistake
+// must not hide, or pose as, a Lemmary release.
 func checkRelease(ctx context.Context, running string) (Status, error) {
-	var rel struct {
-		TagName string `json:"tag_name"`
+	var rels []struct {
+		TagName    string `json:"tag_name"`
+		Draft      bool   `json:"draft"`
+		Prerelease bool   `json:"prerelease"`
 	}
-	if err := getJSON(ctx, githubAPI+"/repos/"+repo+"/releases/latest", nil, &rel); err != nil {
+	if err := getJSON(ctx, githubAPI+"/repos/"+repo+"/releases?per_page=30", nil, &rels); err != nil {
 		return Status{}, err
 	}
-	latest := parseRelease(rel.TagName)
+	var latest []int
+	tag := ""
+	for _, rel := range rels {
+		v := parseRelease(rel.TagName)
+		if rel.Draft || rel.Prerelease || v == nil || slices.Compare(v, latest) <= 0 {
+			continue
+		}
+		latest, tag = v, rel.TagName
+	}
 	if latest == nil {
-		return Status{}, fmt.Errorf("latest release %q is not a version", rel.TagName)
+		return Status{}, fmt.Errorf("no published release is a version")
 	}
 	if slices.Compare(latest, parseRelease(running)) <= 0 {
 		return Status{}, nil
 	}
 	return Status{
 		Available: true,
-		Version:   rel.TagName,
-		URL:       githubWeb + "/" + repo + "/releases/tag/" + url.PathEscape(rel.TagName),
+		Version:   tag,
+		URL:       githubWeb + "/" + repo + "/releases/tag/" + url.PathEscape(tag),
 	}, nil
 }
 

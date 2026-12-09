@@ -91,7 +91,7 @@ func TestNewFromAIProviderRequirements(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			provider, err := NewFromAIProvider(tc.provider, tc.model, 5*time.Second, nil)
+			provider, err := NewFromAIProvider(tc.provider, tc.model, nil, 5*time.Second, nil)
 			if tc.wantErr != "" {
 				if err == nil {
 					t.Fatalf("want an error containing %q", tc.wantErr)

@@ -130,6 +130,7 @@ func Register(
 			g.POST("/providers/{id}/chatgpt/device", bindAdmin(handleChatGPTDeviceStart(app, rt)))
 			g.POST("/providers/{id}/chatgpt/device/poll", bindAdmin(handleChatGPTDevicePoll(app, rt)))
 			g.DELETE("/providers/{id}/chatgpt", bindAdmin(handleChatGPTSignOut(app, rt)))
+			registerLocalAIRoutes(g, app, rt, rt.LocalAI())
 			g.POST("/duplicates/scan", bindAdmin(handlePostDuplicatesScan(app, rt)))
 			if imapScanner != nil {
 				g.GET("/ingest/imap/scan", bindAdmin(handleGetIMAPBackfill(imapScanner)))
