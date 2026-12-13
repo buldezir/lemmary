@@ -11,12 +11,38 @@ import (
 	"github.com/pocketbase/pocketbase/core"
 
 	"lemmary/backend/internal/ai"
+	"lemmary/backend/internal/chat"
 	"lemmary/backend/internal/chunk"
 	"lemmary/backend/internal/fulltext"
 	"lemmary/backend/internal/models"
 	"lemmary/backend/internal/retrieval"
 	"lemmary/backend/internal/strutil"
 )
+
+// An earlier turn's hits are snapshots: one the user can no longer open must
+// not come back as a link and a card.
+func TestSearchPriorDocumentsDropsWhatTheUserCannotRead(t *testing.T) {
+	app := bootQueueApp(t)
+	owner := makeQueueUser(t, app, "owner@example.com")
+	other := makeQueueUser(t, app, "other@example.com")
+	mine := makeQueueDocument(t, app, owner, models.DocStatusCompleted, "mine")
+	theirs := makeQueueDocument(t, app, other, models.DocStatusCompleted, "theirs")
+	session, err := chat.CreateSession(app, chat.NewSession{UserID: owner, Kind: chat.KindSearch, Mode: chat.ModeSearch, FirstMessage: "q"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := chat.AppendTurn(app, owner, session.Id, chat.Turn{
+		UserContent: "q", AssistantContent: "a", Mode: chat.ModeSearch,
+		Documents: []ai.DocumentHit{{ID: mine.Id, Title: "Mine"}, {ID: theirs.Id, Title: "Theirs"}, {ID: "deleted0000000", Title: "Gone"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	got := searchPriorDocuments(app, owner, session)
+	if len(got) != 1 || got[0].ID != mine.Id {
+		t.Fatalf("prior documents = %#v", got)
+	}
+}
 
 // The index matches field values, so a document found by one has to show it:
 // without it the model finds the document and cannot say why.
