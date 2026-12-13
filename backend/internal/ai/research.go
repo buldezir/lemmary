@@ -924,7 +924,7 @@ func MentionText(text string) string {
 
 // validateCitations unwraps links to documents the run never saw, so a model
 // that invents an id produces plain text rather than a link to nothing.
-func validateCitations(reply string, seenIDs map[string]struct{}) string {
+func validateCitations[V any](reply string, seenIDs map[string]V) string {
 	return citationPattern.ReplaceAllStringFunc(reply, func(match string) string {
 		parts := citationPattern.FindStringSubmatch(match)
 		if len(parts) != 3 {

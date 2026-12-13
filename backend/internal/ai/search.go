@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"slices"
 
 	"lemmary/backend/internal/aiprovider"
 	"lemmary/backend/internal/logfmt"
@@ -140,6 +141,9 @@ type SearchOptions struct {
 	// DenseRetrieval is set when searches also match by meaning, across
 	// languages. The prompt then stops asking for one search per language.
 	DenseRetrieval bool
+	// PriorDocuments are the documents earlier turns showed, so a follow-up can
+	// link one again without searching for it.
+	PriorDocuments []DocumentHit
 }
 
 // Searcher answers from what a search turns up, in one round with no tools
@@ -229,6 +233,7 @@ func (a *openAISearchAgent) Search(ctx context.Context, messages []ChatMessage, 
 		// Final round, or a plain answer: return user-facing text only.
 		if !allowTools || !hasToolCalls {
 			reply, hits := a.finishSearch(ctx, msg.Content, apiMessages, allHits, allowTools)
+			reply, hits = citedFirst(reply, hits, opts.PriorDocuments)
 			return reply, hits, nil
 		}
 
@@ -238,6 +243,7 @@ func (a *openAISearchAgent) Search(ctx context.Context, messages []ChatMessage, 
 				result := a.executeToolCall(ctx, search, call.ID, call.Function.Name, call.Function.Arguments, &allHits, seenIDs)
 				apiMessages = append(apiMessages, openai.ToolMessage(result.Content, call.ID))
 			}
+			apiMessages = append(apiMessages, openai.UserMessage(searchLinkRule))
 		} else {
 			// DSML models put tool calls in content; results go back as a user message.
 			apiMessages = append(apiMessages, openai.AssistantMessage(msg.Content))
@@ -246,11 +252,45 @@ func (a *openAISearchAgent) Search(ctx context.Context, messages []ChatMessage, 
 				result := a.executeToolCall(ctx, search, call.ID, call.Name, call.Arguments, &allHits, seenIDs)
 				results = append(results, result)
 			}
-			apiMessages = append(apiMessages, openai.UserMessage(formatDSMLToolResults(results)))
+			apiMessages = append(apiMessages, openai.UserMessage(formatDSMLToolResults(results)+searchLinkRule))
 		}
 	}
 
 	return finalizeSearchReply("", allHits), allHits, nil
+}
+
+// searchLinkRule goes on the turn that answers as well as in the system
+// prompt: the cards follow the links, and an answer naming documents in prose
+// leaves them in search order.
+const searchLinkRule = "Link every document you name as [Document title](/document/<id>), with ids from the tool results or from links in earlier answers."
+
+// citedFirst unwraps links to documents the model was never shown and puts the
+// linked ones first, so the cap on stored hits never drops what the answer is
+// about. An earlier turn's document becomes a card again once linked. A fresh
+// hit wins over a prior one, and the first prior one (an attachment, read just
+// now) over a stored snapshot.
+func citedFirst(reply string, hits, prior []DocumentHit) (string, []DocumentHit) {
+	byID := make(map[string]DocumentHit, len(hits)+len(prior))
+	for _, hit := range hits {
+		byID[hit.ID] = hit
+	}
+	for _, hit := range prior {
+		if _, ok := byID[hit.ID]; !ok {
+			byID[hit.ID] = hit
+		}
+	}
+	reply = validateCitations(reply, byID)
+	cited := LinkedDocumentIDs(reply)
+	out := make([]DocumentHit, 0, len(hits)+len(cited))
+	for _, id := range cited {
+		out = append(out, byID[id])
+	}
+	for _, hit := range hits {
+		if !slices.Contains(cited, hit.ID) {
+			out = append(out, hit)
+		}
+	}
+	return reply, out
 }
 
 func searchConversation(systemPrompt string, messages []ChatMessage) ([]openai.ChatCompletionMessageParamUnion, error) {
@@ -361,7 +401,7 @@ func (a *openAISearchAgent) forceFinalAnswer(
 		`Stop. Do not call any tools and do not output DSML/tool markup.
 Write the final answer for the user in natural language only, based on the tool results already provided.
 If nothing relevant was found, say so clearly.
-`+answerLanguageRule,
+`+searchLinkRule+"\n"+answerLanguageRule,
 	))
 
 	requestStart := time.Now()
@@ -498,10 +538,10 @@ Use the search_documents tool to look up documents. Expand the request into conc
 Search bilingual metadata (title/purpose/summary and their *_original fields) plus OCR text.
 Prefer precise date_from/date_to, document_type, correspondent, or tags filters when the query implies them.
 When filtering by tags, use exact names from the available archive tags list below — never invent tag names.
-Cite real document ids and titles from tool results only. Never invent documents.
+` + searchLinkRule + ` Never invent a document or an id.
 If nothing relevant is found, say so clearly and suggest alternative search terms.
 Be concise. ` + answerLanguageRule + `
-Never output tool markup, DSML tags, or raw function-call XML in your final answer — only natural language.
+Never output tool markup, DSML tags, or raw function-call XML in your final answer — only natural language and document links.
 You have one round of tool calls: gather everything you need with search_documents, then answer.
 Each result carries verbatim passages from the document. When a passage literally contains the answer, give it directly and cite the document.
 A result's fields are the values of custom fields set on the document, such as a note or a number. They count as much as a passage: quote them directly.

@@ -255,7 +255,7 @@ func prepareSearchTurn(app core.App, rt *config.Runtime, idx *fulltext.Index, e 
 		tools.web = snap.WebSearch
 	}
 
-	priorDocuments := scopedHits(append(linked, searchPriorDocuments(app, session)...), req.Scope)
+	priorDocuments := scopedHits(append(linked, searchPriorDocuments(app, searchUserID, session)...), req.Scope)
 
 	// Last, so a failure above cannot leave an empty conversation behind, and
 	// before the provider, so the agent loop runs inside the session it will be
@@ -412,8 +412,9 @@ func withLinked(scope []string, linked []ai.DocumentHit) []string {
 
 // searchPriorDocuments carries the earlier turns' hits: a follow-up is usually
 // about what the last answer cited, so carrying them saves the model guessing a
-// query to rediscover them.
-func searchPriorDocuments(app core.App, session *core.Record) []ai.DocumentHit {
+// query to rediscover them. They are snapshots, so a document deleted or
+// unshared since is dropped before an answer can link it again.
+func searchPriorDocuments(app core.App, userID string, session *core.Record) []ai.DocumentHit {
 	if session == nil {
 		return nil
 	}
@@ -422,7 +423,16 @@ func searchPriorDocuments(app core.App, session *core.Record) []ai.DocumentHit {
 		// Losing the carried evidence costs a search, not the answer.
 		app.Logger().Warn("search prior hits failed", slog.Any("error", err))
 	}
-	return priorDocuments
+	ids := make([]fulltext.Hit, len(priorDocuments))
+	for i, hit := range priorDocuments {
+		ids[i] = fulltext.Hit{ID: hit.ID}
+	}
+	readable, err := readableIDs(app, ids, userID)
+	if err != nil {
+		app.Logger().Warn("search prior hits access check failed", slog.Any("error", err))
+		return nil
+	}
+	return slices.DeleteFunc(priorDocuments, func(hit ai.DocumentHit) bool { return !slices.Contains(readable, hit.ID) })
 }
 
 // contextWindowFor resolves how much context the bound model has, through the
@@ -527,7 +537,7 @@ func handleDeepSearch(app core.App, rt *config.Runtime, idx *fulltext.Index) fun
 			return writeJSON(e, http.StatusOK, response)
 		}
 
-		reply, hits, err := turn.agent.Search(turn.agentContext(ctx), turn.messages, turn.tools.tags, turn.tools.search, ai.SearchOptions{DenseRetrieval: turn.tools.dense})
+		reply, hits, err := turn.agent.Search(turn.agentContext(ctx), turn.messages, turn.tools.tags, turn.tools.search, ai.SearchOptions{DenseRetrieval: turn.tools.dense, PriorDocuments: turn.priorDocuments})
 		if err != nil {
 			discardEmptySession(app, turn.opened)
 			return writeRunError(ctx, e, app.Logger(), "deep search", err)
@@ -603,7 +613,7 @@ func handleSearchStream(app core.App, rt *config.Runtime, idx *fulltext.Index) f
 			return streamResearchTurn(app, turn, ctx, stream)
 		}
 
-		reply, hits, err := turn.agent.Search(ctx, turn.messages, turn.tools.tags, turn.tools.search, ai.SearchOptions{DenseRetrieval: turn.tools.dense})
+		reply, hits, err := turn.agent.Search(ctx, turn.messages, turn.tools.tags, turn.tools.search, ai.SearchOptions{DenseRetrieval: turn.tools.dense, PriorDocuments: turn.priorDocuments})
 		if err != nil {
 			// The conversation this request opened never got a turn.
 			discardEmptySession(app, turn.opened)

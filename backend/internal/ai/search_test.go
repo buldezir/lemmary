@@ -1,10 +1,50 @@
 package ai
 
 import (
+	"context"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 )
+
+// Only the first stored hits become cards, so the documents the answer names
+// go first, even one from an earlier turn or ranked past the cap.
+func TestSearchPutsLinkedDocumentsFirst(t *testing.T) {
+	t.Parallel()
+	h, agent := newResearchAgent(t,
+		scriptedTurn{toolCalls: []scriptedToolCall{{name: "search_documents", args: `{"query":"Rezept"}`}}},
+		scriptedTurn{content: "[Late](/document/d59), [Earlier](/document/prior1) and [Made up](/document/nope)."},
+	)
+	var found []DocumentHit
+	for i := range 60 {
+		found = append(found, DocumentHit{ID: "d" + strconv.Itoa(i), Title: "Doc"})
+	}
+	search := func(context.Context, SearchDocumentsArgs) ([]DocumentHit, error) { return found, nil }
+
+	reply, hits, err := agent.Search(context.Background(), []ChatMessage{{Role: "user", Content: "Rezepte?"}}, nil, search,
+		SearchOptions{PriorDocuments: []DocumentHit{{ID: "prior1", Title: "Earlier"}, {ID: "prior2", Title: "Not named"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reply != "[Late](/document/d59), [Earlier](/document/prior1) and Made up." {
+		t.Fatalf("reply = %q, want the real links kept and the invented one unwrapped", reply)
+	}
+	ids := make([]string, len(hits))
+	for i, hit := range hits {
+		ids[i] = hit.ID
+	}
+	if len(ids) != 61 || ids[0] != "d59" || ids[1] != "prior1" || ids[2] != "d0" || slices.Contains(ids, "prior2") {
+		t.Fatalf("hits = %v", ids)
+	}
+
+	messages, _ := h.request(1)["messages"].([]any)
+	last, _ := messages[len(messages)-1].(map[string]any)
+	if content, _ := last["content"].(string); content != searchLinkRule {
+		t.Fatalf("the answering turn does not repeat the link format: %v", last)
+	}
+}
 
 func TestSearchTimeoutHasAFloor(t *testing.T) {
 	for _, tc := range []struct {
