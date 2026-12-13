@@ -527,7 +527,7 @@ func handleDeepSearch(app core.App, rt *config.Runtime, idx *fulltext.Index) fun
 			return writeJSON(e, http.StatusOK, response)
 		}
 
-		reply, hits, err := turn.agent.Search(turn.agentContext(ctx), turn.messages, turn.tools.tags, turn.tools.search, ai.SearchOptions{DenseRetrieval: turn.tools.dense})
+		reply, hits, err := turn.agent.Search(turn.agentContext(ctx), turn.messages, turn.tools.tags, turn.tools.search, ai.SearchOptions{DenseRetrieval: turn.tools.dense, PriorDocuments: turn.priorDocuments})
 		if err != nil {
 			discardEmptySession(app, turn.opened)
 			return writeRunError(ctx, e, app.Logger(), "deep search", err)
@@ -603,7 +603,7 @@ func handleSearchStream(app core.App, rt *config.Runtime, idx *fulltext.Index) f
 			return streamResearchTurn(app, turn, ctx, stream)
 		}
 
-		reply, hits, err := turn.agent.Search(ctx, turn.messages, turn.tools.tags, turn.tools.search, ai.SearchOptions{DenseRetrieval: turn.tools.dense})
+		reply, hits, err := turn.agent.Search(ctx, turn.messages, turn.tools.tags, turn.tools.search, ai.SearchOptions{DenseRetrieval: turn.tools.dense, PriorDocuments: turn.priorDocuments})
 		if err != nil {
 			// The conversation this request opened never got a turn.
 			discardEmptySession(app, turn.opened)

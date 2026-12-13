@@ -1,10 +1,39 @@
 package ai
 
 import (
+	"context"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 )
+
+// Only the first stored hits become cards, so the documents the answer names
+// go first, even one from an earlier turn or ranked past the cap.
+func TestSearchPutsLinkedDocumentsFirst(t *testing.T) {
+	t.Parallel()
+	_, agent := newResearchAgent(t,
+		scriptedTurn{toolCalls: []scriptedToolCall{{name: "search_documents", args: `{"query":"Rezept"}`}}},
+		scriptedTurn{content: "[Late](/document/d59), [Earlier](/document/prior1) and [Made up](/document/nope)."},
+	)
+	var found []DocumentHit
+	for i := range 60 {
+		found = append(found, DocumentHit{ID: "d" + strconv.Itoa(i), Title: "Doc"})
+	}
+	search := func(context.Context, SearchDocumentsArgs) ([]DocumentHit, error) { return found, nil }
+
+	reply, hits, err := agent.Search(context.Background(), []ChatMessage{{Role: "user", Content: "Rezepte?"}}, nil, search,
+		SearchOptions{PriorDocuments: []DocumentHit{{ID: "prior1", Title: "Earlier"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(reply, "and Made up.") {
+		t.Fatalf("a link to a document nobody showed survived: %q", reply)
+	}
+	if len(hits) != 61 || hits[0].ID != "d59" || hits[1].ID != "prior1" || hits[2].ID != "d0" {
+		t.Fatalf("hits start %v, %d in all", hits[:3], len(hits))
+	}
+}
 
 func TestSearchTimeoutHasAFloor(t *testing.T) {
 	for _, tc := range []struct {
