@@ -258,15 +258,21 @@ final class Server {
     private static func reapStale() {
         defer { try? FileManager.default.removeItem(at: Paths.pidFile) }
         guard let text = try? String(contentsOf: Paths.pidFile, encoding: .utf8),
-              let pid = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)), pid > 0 else { return }
-        var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
-        guard proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0,
-              Paths.identity.ownsServer(at: string(buffer)) else { return }
+              let pid = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)), pid > 0,
+              isOwnServer(pid) else { return }
         kill(pid, SIGTERM)
-        for _ in 0..<200 where kill(pid, 0) == 0 {
+        for _ in 0..<200 where isOwnServer(pid) {
             usleep(50_000)
         }
-        if kill(pid, 0) == 0 { kill(pid, SIGKILL) }
+        if isOwnServer(pid) { kill(pid, SIGKILL) }
+    }
+
+    /// Whether `pid` is, at this moment, the server of a copy of this app.
+    /// Asked before every signal: a stale server is nobody's child here, so
+    /// the pid of one that has exited may be another process's already.
+    private static func isOwnServer(_ pid: pid_t) -> Bool {
+        var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
+        return proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 && Paths.identity.ownsServer(at: string(buffer))
     }
 }
 
