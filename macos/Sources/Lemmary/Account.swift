@@ -5,7 +5,7 @@ import Security
 /// The admin the app creates on the first launch, and signing the browser in
 /// to it. The password lives in the login Keychain, as "Lemmary".
 enum Account {
-    private static let service = "Lemmary"
+    private static let service = Paths.identity.name
 
     /// Creates the admin while the server has none. The password is kept
     /// before the account is made: an account whose password is lost locks
@@ -19,10 +19,12 @@ enum Account {
         }
     }
 
-    /// Lemmary's address, signed in when the Keychain still has a password the
-    /// server takes; someone who changed it signs in themselves.
+    /// Lemmary's address, signed in when the server adopts a session from a
+    /// link and the Keychain still has a password it takes; someone who
+    /// changed it signs in themselves.
     static func signedInURL(_ launch: ServerLaunch) async -> URL {
-        guard let account = stored(),
+        guard let meta = await call(launch.api("/api/app/meta")), meta["auth_handoff"] as? Bool == true,
+              let account = stored(),
               let reply = await call(launch.api("/api/collections/users/auth-with-password"),
                                      body: ["identity": account.email, "password": account.password]),
               let token = reply["token"] as? String else { return launch.url }

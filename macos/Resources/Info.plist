@@ -46,13 +46,15 @@
 		<string>_uscan._tcp</string>
 		<string>_uscans._tcp</string>
 	</array>
-	<!-- Sparkle (AppUpdater): the latest release's feed, which
-	     Scripts/appcast.sh writes, and the key its updates are signed with. -->
+	<!-- Sparkle (AppUpdater): the releases' feed, which Scripts/appcast.sh
+	     writes and .github/workflows/macos.yml moves to each release once its
+	     zip is up, and the key its updates are signed with. A build of main
+	     reads another feed (Channel.feedURL). -->
 	<key>SUEnableAutomaticChecks</key>
 	<true/>
 	<key>SUFeedURL</key>
-	<string>https://github.com/buldezir/lemmary/releases/latest/download/Lemmary-macOS-appcast.xml</string>
+	<string>https://github.com/buldezir/lemmary/releases/download/macos-appcast/Lemmary-macOS-appcast.xml</string>
 	<key>SUPublicEDKey</key>
-	<string>wuV3Mxm8tUcf9QK2MYntEZcdlKlUZkG5gYyrox1x/8c=</string>
+	<string>VYIPJOHXCGJ7RKqvQ2BCBpxDEU6ZRt/w18dHbFHKOog=</string>
 </dict>
 </plist>

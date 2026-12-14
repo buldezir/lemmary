@@ -19,12 +19,17 @@ public enum LogFile {
         return handle
     }
 
-    /// The end of a log, for showing why a process died.
-    public static func tail(_ url: URL, bytes: Int = 4096) -> String {
+    /// The end of what a log holds from `start` on, where a run began, for
+    /// showing why its process died: whole lines, `bytes` of them at most.
+    public static func tail(_ url: URL, from start: UInt64 = 0, bytes: Int = 4096) -> String {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return "" }
         defer { try? handle.close() }
         let end = (try? handle.seekToEnd()) ?? 0
-        try? handle.seek(toOffset: end > UInt64(bytes) ? end - UInt64(bytes) : 0)
-        return String(decoding: (try? handle.readToEnd()) ?? Data(), as: UTF8.self)
+        let from = max(min(start, end), end > UInt64(bytes) ? end - UInt64(bytes) : 0)
+        try? handle.seek(toOffset: from)
+        let text = String(decoding: (try? handle.readToEnd()) ?? Data(), as: UTF8.self)
+        guard from > start else { return text }
+        guard let newline = text.firstIndex(of: "\n") else { return "" }
+        return String(text[text.index(after: newline)...])
     }
 }

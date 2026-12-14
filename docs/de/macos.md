@@ -12,6 +12,12 @@ zu installieren, kein Docker.
 **[Neueste Version herunterladen](https://github.com/buldezir/lemmary/releases/latest)**
 (`Lemmary-macOS-arm64.zip`)
 
+Wer stattdessen `main` folgen möchte, wie es das Image `latest` tut, lädt den
+[Build von main](https://github.com/buldezir/lemmary/releases/tag/macos-main)
+herunter. Er aktualisiert sich auf jeden neueren Build von main, eine Version
+nur auf neuere Versionen; zum Wechsel laden Sie die andere App herunter und
+ersetzen die vorhandene.
+
 ## Installation {#installing}
 
 1. Entpacken Sie die Datei, ziehen Sie **Lemmary.app** in **Programme** und
@@ -52,7 +58,12 @@ selbst an.
 
 Die App meldet Sie an, indem sie Ihre Sitzung im Link an den Browser übergibt;
 der Server nimmt sie an, weil die App `AUTH_HANDOFF_ENABLED` setzt (siehe
-[Konfiguration](/de/setup#environment-variables)).
+[Konfiguration](/de/setup#environment-variables)). Ist **Andere Geräte im
+Netzwerk zulassen** eingeschaltet, setzt sie es nicht: Dann können andere
+Personen Konten haben, und ein solcher Link könnte Sie in eines davon anmelden;
+**Lemmary öffnen** zeigt dann die Anmeldeseite. Um selbst zu entscheiden, tragen
+Sie `AUTH_HANDOFF_ENABLED=1` oder `=0` in die `.env` [unten](#configuration)
+ein.
 
 ## Importieren {#importing}
 
@@ -99,9 +110,11 @@ einschaltet. Bearbeiten Sie sie oder ergänzen Sie weitere
 [Umgebungsvariablen](/de/setup#environment-variables), und wählen Sie dann
 **Neu starten** im Fenster. Einige setzt die App selbst, und eine `.env` kann
 sie nicht ändern: `INGEST_DIR`, den Importordner; `LOCAL_AI_DIR`;
-`AUTH_HANDOFF_ENABLED=1`; `LOCAL_AI_IDLE_MINUTES=5`, damit der Embedder von
+`LOCAL_AI_IDLE_MINUTES=5`, damit der Embedder von
 [Lemmary Engine](/de/local_ai) seinen Speicher freigibt, wenn er nicht gebraucht
-wird; und `UPDATE_CHECK_ENABLED=0`, da sich die App selbst aktualisiert.
+wird; und `UPDATE_CHECK_ENABLED=0`, da sich die App selbst aktualisiert. Die
+Ausnahme ist `AUTH_HANDOFF_ENABLED`: Die App setzt es so, wie
+[Ihr Konto](#your-account) beschreibt, sofern die `.env` es nicht tut.
 
 Der Port ist 8095. So ändern Sie ihn:
 

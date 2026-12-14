@@ -37,21 +37,38 @@ builds.
 `.github/workflows/macos.yml` builds pull requests that touch the app ad hoc
 signed and starts the bundled server as a check. A `v*` tag sets the version
 (`2026.12.14`, build `2026121499` for Sparkle), signs with Developer ID,
-notarizes, and adds `Lemmary-macOS-arm64.zip` and the Sparkle feed
-`Lemmary-macOS-appcast.xml` to the tag's release, creating it if it doesn't
-exist. A tag fails without these secrets:
+notarizes, and adds `Lemmary-macOS-arm64.zip` to the tag's release, creating
+it if it doesn't exist. Then it replaces the Sparkle feed,
+`Lemmary-macOS-appcast.xml` in the `macos-appcast` release, where every
+installed app looks: the feed changes only once the zip is up, and stays as it
+was when the build fails. A pre-release tag such as `v2026.12.14-rc.1` gets a
+pre-release and leaves the feed alone. A manual run signs as a tag does; with a
+`bundle_id` it builds a copy that keeps apart from the installed app, with its
+own folder in Application Support and Logs, Keychain item, import folder and
+port, all named after the bundle ID.
+
+A push to `main` builds too, as it builds the `latest` image: version
+`main-<commit>`, numbered for Sparkle by how many commits `main` has, in the
+`macos-main` pre-release, whose zip and feed each push replaces. The app tells
+the two lines apart by its version (`Channel` in LemmaryKit) and reads the feed
+of its own, so a release moves only to a newer release and a build of `main`
+only to a newer build of `main`.
+
+A tag or a push to `main` fails without these secrets:
 
 - `MACOS_CERTIFICATE_P12_BASE64`, `MACOS_CERTIFICATE_PASSWORD`: the Developer
   ID Application certificate.
 - `NOTARY_API_KEY_BASE64`, `NOTARY_API_KEY_ID`, `NOTARY_API_ISSUER_ID`: an App
   Store Connect API key for notarization.
 - `SPARKLE_PRIVATE_KEY`: the private half of `SUPublicEDKey` in
-  `Resources/Info.plist`, the same key pair as Lemmary Local AI's (keychain
-  account `lemmary-local-ai`):
+  `Resources/Info.plist`. The pair is Lemmary's own, not Lemmary Local AI's,
+  and lives in the login keychain of the Mac it was made on (account
+  `lemmary`). Keep a backup: an installed app takes only updates signed with
+  it, so without it none could ever update again. To set the secret anew:
 
   ```bash
   cd macos && swift build    # fetches Sparkle's tools into .build/artifacts
-  .build/artifacts/sparkle/Sparkle/bin/generate_keys --account lemmary-local-ai -x private-key
+  .build/artifacts/sparkle/Sparkle/bin/generate_keys --account lemmary -x private-key
   gh secret set SPARKLE_PRIVATE_KEY < private-key && rm private-key
   ```
 

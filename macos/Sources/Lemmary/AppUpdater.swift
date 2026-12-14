@@ -1,20 +1,23 @@
 import AppKit
+import LemmaryKit
 import Observation
 import Sparkle
 
-/// The app's updates, through Sparkle: it reads the latest release's feed
-/// (SUFeedURL, which Scripts/appcast.sh writes) once a day, shows the new
+/// The app's updates, through Sparkle: it reads its channel's feed (the
+/// releases' is SUFeedURL, main's is `Channel.feedURL`; Scripts/appcast.sh
+/// writes both) once a day, shows the new
 /// version's notes and installs it. An update that a daily check finds while
 /// the app is in the background doesn't put a window in front of the user's
 /// work: it waits in the menu bar panel, where choosing it opens Sparkle's
 /// dialog. Installing quits the app, which stops the server for the few
-/// seconds until the new version has started it again. Only release builds
-/// update; a local build is version 0.1.
+/// seconds until the new version has started it again. A local build, version
+/// 0.1, doesn't update.
 @MainActor @Observable
 final class AppUpdater: NSObject {
     static let shared = AppUpdater()
 
-    let isRelease: Bool
+    let channel: Channel
+    var updates: Bool { channel != .local }
     /// The version a daily check found, until the user looks at it.
     private(set) var available: String?
     /// False while a check or an update is under way.
@@ -25,14 +28,14 @@ final class AppUpdater: NSObject {
 
     private override init() {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-        isRelease = Self.isRelease(version)
+        channel = Channel(version: version)
         super.init()
     }
 
     /// Starts the daily checks, once, when the app launches.
     func start() {
-        guard isRelease, controller == nil else { return }
-        let controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: self)
+        guard updates, controller == nil else { return }
+        let controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: self, userDriverDelegate: self)
         self.controller = controller
         observation = controller.updater.observe(\.canCheckForUpdates, options: [.initial, .new]) { [weak self] updater, _ in
             MainActor.assumeIsolated { self?.canCheck = updater.canCheckForUpdates }
@@ -68,11 +71,11 @@ final class AppUpdater: NSObject {
             withMutation(keyPath: \.downloadsAutomatically) { controller?.updater.automaticallyDownloadsUpdates = newValue }
         }
     }
+}
 
-    /// A release's version is X.Y.Z or X.Y.Z-pre. A local build's, such as
-    /// "0.1" or git describe's "0.1.2-6-gd609b51", isn't.
-    nonisolated static func isRelease(_ version: String) -> Bool {
-        version.wholeMatch(of: #/\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?/#) != nil && !version.contains(#/-\d+-g[0-9a-f]+$/#)
+extension AppUpdater: SPUUpdaterDelegate {
+    func feedURLString(for updater: SPUUpdater) -> String? {
+        channel.feedURL
     }
 }
 

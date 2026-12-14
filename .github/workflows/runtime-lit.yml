@@ -85,7 +85,7 @@ jobs:
 
   # The macOS build for the Mac app (macos/), Apple silicon only, as the app is.
   build-macos:
-    runs-on: xcode-27
+    runs-on: macos-26
     permissions:
       contents: read
     env:

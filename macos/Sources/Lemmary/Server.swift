@@ -5,25 +5,25 @@ import Observation
 import ServiceManagement
 
 enum Paths {
-    static let appSupport = URL.applicationSupportDirectory.appending(path: "Lemmary", directoryHint: .isDirectory)
+    static let identity = AppIdentity(bundleID: Bundle.main.bundleIdentifier)
+    static let appSupport = URL.applicationSupportDirectory.appending(path: identity.name, directoryHint: .isDirectory)
     static let data = appSupport.appending(path: "pb_data", directoryHint: .isDirectory)
     static let localAI = appSupport.appending(path: "local_ai", directoryHint: .isDirectory)
     static let pidFile = appSupport.appending(path: "lemmary.pid")
     static let envFile = appSupport.appending(path: ".env")
     /// In the home folder rather than Documents, which macOS asks before
     /// letting the server read.
-    static let defaultImportDir = URL.homeDirectory.appending(path: "Lemmary Import", directoryHint: .isDirectory)
-    static let logs = URL.libraryDirectory.appending(path: "Logs/Lemmary", directoryHint: .isDirectory)
+    static let defaultImportDir = URL.homeDirectory.appending(path: identity.importFolderName, directoryHint: .isDirectory)
+    static let logs = URL.libraryDirectory.appending(path: "Logs/\(identity.name)", directoryHint: .isDirectory)
     static let log = logs.appending(path: "lemmary.log")
     static let server = Bundle.main.executableURL!.deletingLastPathComponent().appending(path: "lemmary-server")
     static let publicDir = Bundle.main.resourceURL!.appending(path: "public", directoryHint: .isDirectory)
 }
 
 enum Preferences {
-    static let defaultPort = 8095
     static var port: Int {
         let port = UserDefaults.standard.integer(forKey: "Port")
-        return port > 0 ? port : defaultPort
+        return port > 0 ? port : Paths.identity.defaultPort
     }
 }
 
@@ -74,17 +74,18 @@ final class Server {
 
     var launch: ServerLaunch {
         let info = Bundle.main.infoDictionary ?? [:]
-        let version = info["CFBundleShortVersionString"] as? String
         return ServerLaunch(
             port: Preferences.port, lan: lan,
             dataDir: Paths.data, localAIDir: Paths.localAI, publicDir: Paths.publicDir, importDir: importDir,
-            version: AppUpdater.isRelease(version ?? "") ? version : nil,
+            version: info["CFBundleShortVersionString"] as? String,
             revision: info["LemmaryRevision"] as? String
         )
     }
 
     private var process: Process?
     private var startedAt = ContinuousClock.now
+    /// Where this run's lines begin in the log, which earlier runs share.
+    private var logStart: UInt64 = 0
     private var backoff = Backoff()
     private var stopping = false
     private var restartWhenStopped = false
@@ -110,10 +111,14 @@ final class Server {
             try? FileManager.default.createDirectory(at: importDir, withIntermediateDirectories: true)
         }
         let output = LogFile.handleForChildProcess(Paths.log)
+        logStart = (try? output?.offset()) ?? 0
         let process = Process()
         process.executableURL = Paths.server
         process.arguments = launch.arguments
-        process.environment = launch.environment(inheriting: ProcessInfo.processInfo.environment)
+        process.environment = launch.environment(
+            inheriting: ProcessInfo.processInfo.environment,
+            envFile: (try? String(contentsOf: Paths.envFile, encoding: .utf8)) ?? ""
+        )
         // Where the server looks for an optional .env.
         process.currentDirectoryURL = Paths.appSupport
         process.standardOutput = output ?? FileHandle.nullDevice
@@ -205,7 +210,7 @@ final class Server {
             return
         }
         if ContinuousClock.now - startedAt > .seconds(60) { backoff.reset() }
-        let reason = ServerLog.lastError(in: LogFile.tail(Paths.log)) ?? String(localized: "The server stopped (status \(Int(code)))")
+        let reason = ServerLog.lastError(in: LogFile.tail(Paths.log, from: logStart)) ?? String(localized: "The server stopped (status \(Int(code)))")
         let delay = backoff.next()
         status = .failed(String(localized: "\(reason) — retrying in \(Int(delay)) s"))
         restartTask = Task { [weak self] in
@@ -247,14 +252,16 @@ final class Server {
 
     /// A server left behind by a run that did not quit cleanly (a crash, a
     /// force quit) still holds the port. It is stopped only if the pid file
-    /// names a process that really is a bundled `lemmary-server`.
+    /// names a process that really is the `lemmary-server` of a copy of this
+    /// app: not what the pid has gone to since, and not the server of a build
+    /// with another bundle ID, which has data of its own.
     private static func reapStale() {
         defer { try? FileManager.default.removeItem(at: Paths.pidFile) }
         guard let text = try? String(contentsOf: Paths.pidFile, encoding: .utf8),
               let pid = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)), pid > 0 else { return }
         var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
         guard proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0,
-              string(buffer).hasSuffix("/Contents/MacOS/lemmary-server") else { return }
+              Paths.identity.ownsServer(at: string(buffer)) else { return }
         kill(pid, SIGTERM)
         for _ in 0..<200 where kill(pid, 0) == 0 {
             usleep(50_000)

@@ -104,10 +104,20 @@ var Assets = assetsFor(runtime.GOOS, runtime.GOARCH)
 
 // llamaKeep is llama-server and what it loads, out of a tarball that also
 // carries every other llama.cpp tool. libggml covers the CPU backends it picks
-// from at run time, and Metal on a Mac.
-var llamaKeep = []string{
-	"llama-server", "libllama-server-impl.", "libllama-common.", "libllama.",
-	"libmtmd.", "libggml", "LICENSE",
+// from at run time, and Metal on a Mac. The list is part of an asset's
+// fingerprint: editing an entry makes every install of that platform download
+// llama-server again.
+func llamaKeep(goos string) []string {
+	if goos == "darwin" {
+		return []string{
+			"llama-server", "libllama-server-impl.", "libllama-common.", "libllama.",
+			"libmtmd.", "libggml", "LICENSE",
+		}
+	}
+	return []string{
+		"llama-server", "libllama-server-impl.so", "libllama-common.so", "libllama.so",
+		"libmtmd.so", "libggml", "LICENSE",
+	}
 }
 
 // ortLib is the ONNX Runtime library lit loads, as its release names it.
@@ -150,7 +160,7 @@ func assetsFor(goos, arch string) []Asset {
 			Strip: "onnxruntime-osx-arm64-" + ortVersion + "/lib/"}
 		u8 = false
 	}
-	llama.Strip, llama.Keep = "llama-"+llamaBuild+"/", llamaKeep
+	llama.Strip, llama.Keep = "llama-"+llamaBuild+"/", llamaKeep(goos)
 	lit.Strip = "lit-" + litVersion + "/"
 	ort.Keep, ort.Into = []string{ortLib(goos)}, "runtime"
 

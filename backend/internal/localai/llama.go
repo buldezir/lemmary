@@ -51,6 +51,7 @@ type supervisor struct {
 	starting  *startAttempt
 	failures  int
 	nextStart time.Time
+	inflight  int
 	lastUsed  time.Time
 	idleTimer *time.Timer
 }
@@ -82,13 +83,48 @@ func (m *Manager) EmbeddingsClient(timeout time.Duration) option.RequestOption {
 type llamaTransport struct{ m *Manager }
 
 func (t llamaTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	addr, err := t.m.embedder().address(req.Context())
+	s := t.m.embedder()
+	done := s.begin()
+	addr, err := s.address(req.Context())
 	if err != nil {
+		done()
 		return nil, err
 	}
 	out := req.Clone(req.Context())
 	out.URL.Scheme, out.URL.Host, out.Host = "http", addr, addr
-	return http.DefaultTransport.RoundTrip(out)
+	resp, err := http.DefaultTransport.RoundTrip(out)
+	if err != nil {
+		done()
+		return nil, err
+	}
+	resp.Body = &countedBody{ReadCloser: resp.Body, done: done}
+	return resp, nil
+}
+
+// countedBody ends its request's count when the caller has finished with the
+// response, which is when llama-server has finished with the request.
+type countedBody struct {
+	io.ReadCloser
+	done func()
+}
+
+func (b *countedBody) Close() error {
+	defer b.done()
+	return b.ReadCloser.Close()
+}
+
+// begin counts a request in, which keeps the idle stop off llama-server until
+// the returned func counts it out; idle time runs from then.
+func (s *supervisor) begin() func() {
+	s.mu.Lock()
+	s.inflight++
+	s.mu.Unlock()
+	return sync.OnceFunc(func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.inflight--
+		s.touchLocked()
+	})
 }
 
 // WarmEmbeddings starts llama-server ahead of the first document, when
@@ -266,7 +302,11 @@ func (s *supervisor) stopIfIdle() {
 		s.idleTimer = nil
 		return
 	}
-	if left := s.m.idle - time.Since(s.lastUsed); left > 0 {
+	left := s.m.idle - time.Since(s.lastUsed)
+	if s.inflight > 0 {
+		left = s.m.idle
+	}
+	if left > 0 {
 		s.idleTimer.Reset(left)
 		return
 	}
@@ -279,11 +319,20 @@ func (s *supervisor) stopLocked() {
 	if s.cmd == nil {
 		return
 	}
-	// The whole group: llama-server is the leader, and nothing it starts
-	// should outlive it.
-	_ = syscall.Kill(-s.cmd.Process.Pid, syscall.SIGKILL)
-	<-s.exited
+	select {
+	case <-s.exited:
+		// Reaped already: by now its pid may be another process's.
+	default:
+		_ = killGroup(s.cmd.Process.Pid)
+		<-s.exited
+	}
 	s.cmd = nil
+}
+
+// killGroup ends the whole group: llama-server is the leader, and nothing it
+// starts should outlive it. A var so a test can see what is signalled.
+var killGroup = func(pid int) error {
+	return syscall.Kill(-pid, syscall.SIGKILL)
 }
 
 func (s *supervisor) log(r io.Reader) {

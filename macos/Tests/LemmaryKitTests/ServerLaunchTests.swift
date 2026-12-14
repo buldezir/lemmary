@@ -43,7 +43,7 @@ struct ServerLaunchTests {
 
     @Test func localBuildHasNoVersion() {
         var local = launch
-        local.version = nil
+        local.version = "0.1"
         local.revision = nil
         local.importDir = nil
         let env = local.environment(inheriting: [:])
@@ -63,11 +63,102 @@ struct ServerLaunchTests {
         let json = #"""
         {"level":"INFO","msg":"started"}
         {"level":"ERROR","msg":"migrations failed","error":"disk full"}
+        {"level":"INFO","msg":"scan finished","errors":0}
+        {"level":"WARN","msg":"mailbox","error":"timeout"}
         """#
         #expect(ServerLog.lastError(in: json) == "migrations failed: disk full")
         let plain = "2026/12/14 00:45:20 INFO ready\nError: listen tcp 127.0.0.1:8095: bind: address already in use\n"
         #expect(ServerLog.lastError(in: plain) == "Error: listen tcp 127.0.0.1:8095: bind: address already in use")
+        #expect(ServerLog.lastError(in: "2026/12/14 00:45:20 boot: no key\n") == "2026/12/14 00:45:20 boot: no key")
         #expect(ServerLog.lastError(in: "all fine\n") == nil)
+        #expect(ServerLog.lastError(in: #"{"level":"INFO","msg":"no error here","errors":0}"# + "\n0 errors\n") == nil)
+    }
+
+    @Test func handoffIsOffOnceOtherDevicesAreLetInUnlessTheEnvFileDecides() {
+        var lan = launch
+        lan.lan = true
+        #expect(launch.environment(inheriting: [:])["AUTH_HANDOFF_ENABLED"] == "1")
+        #expect(lan.environment(inheriting: [:])["AUTH_HANDOFF_ENABLED"] == "0")
+        #expect(lan.environment(inheriting: [:], envFile: "# AUTH_HANDOFF_ENABLED=1\n")["AUTH_HANDOFF_ENABLED"] == "0")
+        for file in ["AUTH_HANDOFF_ENABLED=0\n", "A=1\n  export AUTH_HANDOFF_ENABLED = 1", "AUTH_HANDOFF_ENABLED: 1"] {
+            #expect(launch.environment(inheriting: ["AUTH_HANDOFF_ENABLED": "1"], envFile: file)["AUTH_HANDOFF_ENABLED"] == nil)
+        }
+        #expect(!EnvFile.sets("AUTH_HANDOFF", in: "AUTH_HANDOFF_ENABLED=1"))
+    }
+}
+
+struct ChannelTests {
+    @Test func theVersionSaysWhereABuildUpdatesFrom() {
+        for version in ["2026.12.14", "2026.1.6", "2026.12.14-rc.1"] {
+            #expect(Channel(version: version) == .release)
+        }
+        #expect(Channel(version: "main-1a2b3c4") == .main)
+        for version in ["0.1", "", "main", "main-", "main-xyz", "0.1.2-6-gd609b51", "v2026.12.14"] {
+            #expect(Channel(version: version) == .local)
+        }
+    }
+
+    @Test func mainHasItsOwnFeedAndAReleaseThePlists() {
+        #expect(Channel.release.feedURL == nil)
+        #expect(Channel.local.feedURL == nil)
+        #expect(Channel.main.feedURL?.contains("/releases/download/macos-main/") == true)
+    }
+
+    @Test func theServerIsNamedAsAnImageIs() {
+        var main = ServerLaunch(port: 8095, lan: false, dataDir: URL(filePath: "/d"), localAIDir: URL(filePath: "/l"), publicDir: URL(filePath: "/p"))
+        main.version = "main-1a2b3c4"
+        main.revision = "1a2b3c4"
+        let env = main.environment(inheriting: [:])
+        #expect(env["LEMMARY_VERSION"] == "main")
+        #expect(env["LEMMARY_REVISION"] == "1a2b3c4")
+    }
+}
+
+struct AppIdentityTests {
+    @Test func theReleaseKeepsItsNamesAndPort() {
+        for id in [AppIdentity(bundleID: nil), AppIdentity(bundleID: "eu.buldezir.lemmary")] {
+            #expect(id.name == "Lemmary")
+            #expect(id.importFolderName == "Lemmary Import")
+            #expect(id.defaultPort == 8095)
+        }
+    }
+
+    @Test func anotherBundleIDSharesNothingWithIt() {
+        let test = AppIdentity(bundleID: "eu.buldezir.lemmary.updatetest")
+        #expect(test.name == "eu.buldezir.lemmary.updatetest")
+        #expect(test.importFolderName == "Lemmary Import (eu.buldezir.lemmary.updatetest)")
+        #expect(test.defaultPort == AppIdentity(bundleID: "eu.buldezir.lemmary.updatetest").defaultPort)
+        #expect((8096..<8996).contains(test.defaultPort))
+    }
+
+    @Test func ownsOnlyTheServerOfACopyOfItself() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        func server(_ app: String, bundleID: String) throws -> String {
+            let contents = root.appending(path: "\(app)/Contents")
+            try FileManager.default.createDirectory(at: contents.appending(path: "MacOS"), withIntermediateDirectories: true)
+            try (["CFBundleIdentifier": bundleID] as NSDictionary).write(to: contents.appending(path: "Info.plist"))
+            return contents.appending(path: "MacOS/lemmary-server").path
+        }
+        let installed = AppIdentity(bundleID: "eu.buldezir.lemmary")
+        #expect(installed.ownsServer(at: try server("Lemmary.app", bundleID: "eu.buldezir.lemmary")))
+        #expect(!installed.ownsServer(at: try server("Test.app", bundleID: "eu.buldezir.lemmary.updatetest")))
+        #expect(!installed.ownsServer(at: "/usr/bin/true"))
+        #expect(!installed.ownsServer(at: root.appending(path: "None.app/Contents/MacOS/lemmary-server").path))
+    }
+}
+
+struct LogFileTests {
+    @Test func tailIsWholeLinesOfThisRun() throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let earlier = "Error: an earlier run\n"
+        try (earlier + "first\nsecond\nthird\n").write(to: url, atomically: true, encoding: .utf8)
+        let start = UInt64(earlier.utf8.count)
+        #expect(LogFile.tail(url, from: start) == "first\nsecond\nthird\n")
+        #expect(LogFile.tail(url, from: start, bytes: 9) == "third\n")
+        #expect(LogFile.tail(url, from: start, bytes: 3) == "")
+        #expect(LogFile.tail(url, from: 1 << 20) == "")
     }
 }
 
@@ -88,7 +179,6 @@ struct AdminAccountTests {
         let launch = ServerLaunch(port: 8095, lan: true, dataDir: URL(filePath: "/d"), localAIDir: URL(filePath: "/l"), publicDir: URL(filePath: "/p"))
         #expect(launch.signedInURL(token: "a.b-c_d").absoluteString == "http://localhost:8095/#auth=a.b-c_d")
         #expect(launch.api("/api/health").absoluteString == "http://127.0.0.1:8095/api/health")
-        #expect(launch.environment(inheriting: [:])["AUTH_HANDOFF_ENABLED"] == "1")
     }
 }
 

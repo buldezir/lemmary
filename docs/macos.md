@@ -12,6 +12,11 @@ no Docker.
 **[Download the latest release](https://github.com/buldezir/lemmary/releases/latest)**
 (`Lemmary-macOS-arm64.zip`)
 
+To follow `main` instead, as the `latest` image does, download the
+[build of main](https://github.com/buldezir/lemmary/releases/tag/macos-main).
+It updates itself to each newer build of main, and a release only to newer
+releases; to move from one to the other, download it and replace the app.
+
 ## Installing {#installing}
 
 1. Unzip it and drag **Lemmary.app** into **Applications**, then open it. An
@@ -48,7 +53,11 @@ signs you in, and you sign in yourself.
 
 The app signs you in by handing your session to the browser in the link, which
 the server accepts because the app sets `AUTH_HANDOFF_ENABLED`
-(see [Configuration](/setup#environment-variables)).
+(see [Configuration](/setup#environment-variables)). With **Allow other devices
+on this network** on, it does not: other people may then have accounts, and a
+link like that could sign you into one of theirs, so **Open Lemmary** opens the
+sign-in page. To decide yourself, put `AUTH_HANDOFF_ENABLED=1` or `=0` in the
+`.env` [below](#configuration).
 
 ## Importing {#importing}
 
@@ -91,9 +100,11 @@ Settings live in **Admin**, as in any installation. The first launch writes a
 other [environment variable](/setup#environment-variables), then choose
 **Restart** in the panel. The app sets a few itself, which a `.env` cannot
 change: `INGEST_DIR`, the import folder; `LOCAL_AI_DIR`;
-`AUTH_HANDOFF_ENABLED=1`; `LOCAL_AI_IDLE_MINUTES=5`, so that
+`LOCAL_AI_IDLE_MINUTES=5`, so that
 [Lemmary Engine's](/local_ai) embedder gives its memory back when it is not in
-use; and `UPDATE_CHECK_ENABLED=0`, since the app updates itself.
+use; and `UPDATE_CHECK_ENABLED=0`, since the app updates itself. The exception
+is `AUTH_HANDOFF_ENABLED`, which the app sets as [Your account](#your-account)
+describes unless the `.env` does.
 
 The port is 8095. To change it:
 

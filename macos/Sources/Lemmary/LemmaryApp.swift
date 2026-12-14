@@ -121,7 +121,7 @@ struct PanelView: View {
                 Button("Data") { NSWorkspace.shared.open(Paths.appSupport) }
                 Button("Logs") { NSWorkspace.shared.activateFileViewerSelecting([Paths.log]) }
                 Button("Restart") { server.restart() }
-                if updater.isRelease {
+                if updater.updates {
                     Button(updater.menuTitle) { updater.checkForUpdates() }
                         .disabled(!updater.canCheck && updater.available == nil)
                 }
