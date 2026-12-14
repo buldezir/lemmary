@@ -51,6 +51,8 @@ type supervisor struct {
 	starting  *startAttempt
 	failures  int
 	nextStart time.Time
+	lastUsed  time.Time
+	idleTimer *time.Timer
 }
 
 type startAttempt struct {
@@ -142,6 +144,7 @@ func (s *supervisor) attempt() (string, *startAttempt, error) {
 			s.logger.Warn("llama-server exited; restarting it")
 			s.cmd = nil
 		default:
+			s.touchLocked()
 			return s.addr, nil, nil
 		}
 	}
@@ -164,6 +167,7 @@ func (s *supervisor) run(a *startAttempt) {
 	case err == nil:
 		s.failures = 0
 		a.addr = s.addr
+		s.touchLocked()
 	default:
 		if cmd != nil {
 			s.stopLocked()
@@ -239,6 +243,36 @@ func (m *Manager) llamaCommand(port int) *exec.Cmd {
 	cmd.Env = []string{"PATH=/usr/local/bin:/usr/bin:/bin", "LD_LIBRARY_PATH=" + bin}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	return cmd
+}
+
+// touchLocked records a use under the same lock that hands the address out, so
+// an idle stop cannot fall between a caller getting the address and using it.
+func (s *supervisor) touchLocked() {
+	if s.m.idle <= 0 {
+		return
+	}
+	s.lastUsed = time.Now()
+	if s.idleTimer == nil {
+		s.idleTimer = time.AfterFunc(s.m.idle, s.stopIfIdle)
+	}
+}
+
+// stopIfIdle gives llama-server's memory back once nothing has asked for it for
+// m.idle; the next request starts it again.
+func (s *supervisor) stopIfIdle() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.cmd == nil || s.starting != nil {
+		s.idleTimer = nil
+		return
+	}
+	if left := s.m.idle - time.Since(s.lastUsed); left > 0 {
+		s.idleTimer.Reset(left)
+		return
+	}
+	s.logger.Info("stopping idle llama-server", "idle", s.m.idle)
+	s.stopLocked()
+	s.idleTimer = nil
 }
 
 func (s *supervisor) stopLocked() {

@@ -47,6 +47,7 @@ const guides: Array<[string, Label]> = [
       ru: 'Самостоятельный хостинг в Docker',
     },
   ],
+  ['macos', { en: 'Lemmary for Mac', de: 'Lemmary für Mac', ru: 'Lemmary для Mac' }],
   [
     'guided_ai_setup',
     {

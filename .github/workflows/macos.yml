@@ -1,0 +1,227 @@
+# Builds Lemmary.app, the menu bar app for macOS (macos/), and for a `v*` tag
+# signs it with Developer ID, notarizes it and adds it to that tag's release
+# with its Sparkle feed, which the app's SUFeedURL reads from the latest
+# release. Pull requests that touch the app, or the Engine downloads it relies
+# on, build an ad hoc signed copy and check that its server starts.
+name: macOS app
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - "macos/**"
+      - "backend/internal/localai/**"
+      - "backend/main.go"
+      - "backend/internal/appwire/wire.go"
+      - "scripts/faiss-build.sh"
+      - "scripts/pdfium-fetch.sh"
+      - ".github/workflows/macos.yml"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version for the app, such as 2026.12.14, to try its updates (a tag sets its own)
+        required: false
+      bundle_id:
+        description: Bundle ID, such as eu.buldezir.lemmary.updatetest, so that a test build keeps apart from the installed one
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: Lemmary for macOS
+    # Apple silicon, which the app is built for.
+    runs-on: xcode-27
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: macos
+    env:
+      APP: .build/release-app/Lemmary.app
+      ASSET: Lemmary-macOS-arm64.zip
+      APPCAST: Lemmary-macOS-appcast.xml # the app's SUFeedURL
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: frontend/package.json
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Toolchain
+        run: |
+          brew install cmake ninja libomp
+          swift --version
+          xcodebuild -version
+
+      # FAISS takes most of the build; it changes only with its pin, which
+      # lives in the script.
+      - uses: actions/cache@v5
+        with:
+          path: ~/.local/faiss
+          key: faiss-macos-arm64-${{ hashFiles('scripts/faiss-build.sh') }}
+
+      - name: Import the signing certificate
+        env:
+          CERTIFICATE_BASE64: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: |
+          if [ -z "$CERTIFICATE_BASE64" ]; then
+            if [[ $GITHUB_REF == refs/tags/v* ]]; then
+              echo "::error::MACOS_CERTIFICATE_P12_BASE64 isn't set; see macos/README.md"; exit 1
+            fi
+            exit 0
+          fi
+          keychain=$RUNNER_TEMP/signing.keychain-db
+          password=$(uuidgen)
+          echo "$CERTIFICATE_BASE64" | base64 -d > "$RUNNER_TEMP/certificate.p12"
+          curl -fsSL -o "$RUNNER_TEMP/DeveloperIDG2CA.cer" https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security import "$RUNNER_TEMP/DeveloperIDG2CA.cer" -k "$keychain"
+          rm "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          security find-identity -v -p codesigning "$keychain"
+          echo "SIGNING_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+
+      - name: Test
+        timeout-minutes: 15
+        run: swift test --no-parallel
+
+      - name: Build
+        timeout-minutes: 60
+        run: |
+          # Tags set the app's version, and a build number for Sparkle that
+          # only grows: 2026.12.14 → 2026121499.
+          v=$INPUT_VERSION
+          if [[ $GITHUB_REF == refs/tags/v* ]]; then v=${GITHUB_REF_NAME#v}; fi
+          if [ -n "$v" ]; then
+            [[ $v =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)(-[A-Za-z]*\.?([0-9]+))?$ ]] || { echo "::error::Not a version: $v"; exit 1; }
+            m=("${BASH_REMATCH[@]}")
+            export VERSION=$v BUILD=$((m[1] * 1000000 + m[2] * 10000 + m[3] * 100 + ${m[5]:-99}))
+          fi
+          if [ -n "$INPUT_BUNDLE_ID" ]; then export BUNDLE_ID=$INPUT_BUNDLE_ID; fi
+          if [ -n "${SIGNING_KEYCHAIN:-}" ]; then export IDENTITY="Developer ID Application"; fi
+          ./Scripts/build.sh --release
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_BUNDLE_ID: ${{ inputs.bundle_id }}
+
+      # The bundled server, started as the app starts it, must find its
+      # libraries in Frameworks and serve the web app.
+      - name: Smoke test
+        run: |
+          server="$APP/Contents/MacOS/lemmary-server"
+          "$server" serve --http=127.0.0.1:18095 --dir="$RUNNER_TEMP/pb_data" \
+            --publicDir="$PWD/$APP/Contents/Resources/public" > "$RUNNER_TEMP/server.log" 2>&1 &
+          pid=$!
+          for _ in $(seq 60); do curl -sf http://127.0.0.1:18095/api/health > /dev/null && break; sleep 1; done
+          status=0
+          curl -sf http://127.0.0.1:18095/api/health || status=1
+          curl -sf http://127.0.0.1:18095/ | grep -q '<div id="root"' || { echo "::error::The web app isn't served"; status=1; }
+          kill "$pid"
+          [ $status = 0 ] || { cat "$RUNNER_TEMP/server.log"; exit 1; }
+
+      # ditto keeps the bundle's symlinks, its signature and its stapled ticket.
+      - name: Package
+        run: |
+          codesign --verify --deep --strict "$APP"
+          plutil -extract LSMinimumSystemVersion raw "$APP/Contents/Info.plist"
+          if [ -n "${SIGNING_KEYCHAIN:-}" ]; then
+            key=$RUNNER_TEMP/notary.p8
+            echo "$NOTARY_KEY_BASE64" | base64 -d > "$key"
+            notary=(--key "$key" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID")
+            ditto -c -k --keepParent "$APP" "$RUNNER_TEMP/notarize.zip"
+            id=
+            for attempt in 1 2 3; do
+              if xcrun notarytool submit "$RUNNER_TEMP/notarize.zip" "${notary[@]}" --output-format json > "$RUNNER_TEMP/notary.json" &&
+                id=$(plutil -extract id raw "$RUNNER_TEMP/notary.json"); then break; fi
+              cat "$RUNNER_TEMP/notary.json"; sleep 30
+            done
+            if [ -z "$id" ]; then echo "::error::Couldn't submit for notarization"; exit 1; fi
+            for attempt in 1 2 3 4 5; do
+              if xcrun notarytool wait "$id" "${notary[@]}" --timeout 1h --output-format json > "$RUNNER_TEMP/notary.json" &&
+                status=$(plutil -extract status raw "$RUNNER_TEMP/notary.json"); then break; fi
+              cat "$RUNNER_TEMP/notary.json"; status=; sleep 30
+            done
+            xcrun notarytool log "$id" "${notary[@]}" || true
+            if [ "$status" != Accepted ]; then echo "::error::Notarization: ${status:-no answer}"; exit 1; fi
+            xcrun stapler staple "$APP"
+            spctl --assess --type execute -vv "$APP"
+          fi
+          mkdir dist
+          ditto -c -k --keepParent "$APP" "dist/$ASSET"
+
+          if [ -z "$SPARKLE_PRIVATE_KEY" ]; then
+            if [[ $GITHUB_REF == refs/tags/v* ]]; then echo "::error::SPARKLE_PRIVATE_KEY isn't set; see macos/README.md"; exit 1; fi
+          else
+            gh release view "$GITHUB_REF_NAME" --json body --jq .body 2>/dev/null | sed '/^## Downloads/,$d' > "$RUNNER_TEMP/notes.md" || true
+            download="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
+            Scripts/appcast.sh "$APP" "dist/$ASSET" "$download/$ASSET" \
+              "https://github.com/$GITHUB_REPOSITORY/releases/tag/$GITHUB_REF_NAME" "$RUNNER_TEMP/notes.md" > "dist/$APPCAST"
+          fi
+        env:
+          NOTARY_KEY_BASE64: ${{ secrets.NOTARY_API_KEY_BASE64 }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_API_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_API_ISSUER_ID }}
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Remove the signing keychain
+        if: always() && env.SIGNING_KEYCHAIN != ''
+        run: |
+          security delete-keychain "$SIGNING_KEYCHAIN"
+          rm -f "$RUNNER_TEMP/notary.p8"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Lemmary-macOS-${{ github.sha }}
+          path: macos/dist/
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: app
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          pattern: Lemmary-macOS-*
+          merge-multiple: true
+      - name: Publish
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          sha256sum Lemmary-macOS-arm64.zip > Lemmary-macOS-SHA256SUMS
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            gh release create "$TAG" --verify-tag --generate-notes
+          fi
+          gh release upload "$TAG" Lemmary-macOS-arm64.zip Lemmary-macOS-SHA256SUMS --clobber
+          # Last, so that an app that reads the feed finds its zip.
+          gh release upload "$TAG" Lemmary-macOS-appcast.xml --clobber

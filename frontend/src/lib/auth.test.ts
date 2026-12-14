@@ -102,7 +102,7 @@ describe('adoptAuthHandoff', () => {
     expect(clear).toHaveBeenCalled()
   })
 
-  it('ignores a handover on anything but a demo', async () => {
+  it('ignores a handover where the instance does not allow one', async () => {
     await adoptAuthHandoff(false, 'token')
 
     expect(save).not.toHaveBeenCalled()

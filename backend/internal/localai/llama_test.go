@@ -101,6 +101,48 @@ func TestSupervisorStartsLazilyAndRestartsAfterACrash(t *testing.T) {
 	}
 }
 
+// Idle, llama-server gives its memory back; in use, it is never stopped, and
+// the next request after a stop starts it again.
+func TestSupervisorStopsWhenIdleAndStartsAgainOnUse(t *testing.T) {
+	m := fakeLlama(t, "serve")
+	m.idle = 400 * time.Millisecond
+	s := m.embedder()
+	running := func() *os.Process {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.cmd == nil {
+			return nil
+		}
+		return s.cmd.Process
+	}
+
+	first, err := s.address(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid := running().Pid
+	for range 4 {
+		time.Sleep(200 * time.Millisecond)
+		if _, err := s.address(context.Background()); err != nil || running() == nil || running().Pid != pid {
+			t.Fatalf("stopped or replaced while in use: %v", err)
+		}
+	}
+
+	for deadline := time.Now().Add(5 * time.Second); running() != nil; time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("still running after being idle")
+		}
+	}
+	if healthy(context.Background(), first) {
+		t.Fatal("the idle server still answers")
+	}
+
+	addr, err := s.address(context.Background())
+	if err != nil || running() == nil || running().Pid == pid || !healthy(context.Background(), addr) {
+		t.Fatalf("not started again on use: %v", err)
+	}
+}
+
 func TestSupervisorBacksOffAfterAFailedStart(t *testing.T) {
 	m := fakeLlama(t, "crash")
 	s := m.embedder()

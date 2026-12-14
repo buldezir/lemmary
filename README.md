@@ -92,6 +92,8 @@ Open [http://127.0.0.1:8090](http://127.0.0.1:8090). On first launch, the in-app
 
 Volumes, reverse proxies, backups and upgrades: [docs/self_hosting.md](docs/self_hosting.md). To run without Docker, see [docs/development.md](docs/development.md).
 
+On a Mac with Apple silicon, [Lemmary for Mac](docs/macos.md) is a menu bar app that runs it without Docker.
+
 ## Environment variables and Settings
 
 [docs/setup.md](docs/setup.md) is the configuration reference;

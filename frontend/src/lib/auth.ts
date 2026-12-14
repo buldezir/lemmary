@@ -61,13 +61,15 @@ export function takeAuthHandoff(location: HandoffLocation, history: HandoffHisto
 let pendingHandoff = typeof window === 'undefined' ? null : takeAuthHandoff(window.location, window.history)
 
 /**
- * A demo's landing site signs the visitor in and hands the session over in the
- * URL fragment. Only a demo adopts it: it has a single account, so a link cannot
- * sign anybody into an account that is not theirs.
+ * A demo's landing site, or Lemmary for Mac, signs the visitor in and hands the
+ * session over in the URL fragment. Only an instance that allows it adopts one:
+ * a demo, which has a single account, or one with AUTH_HANDOFF_ENABLED, whose
+ * accounts are all its owner's. Elsewhere a link could sign somebody into an
+ * account that is not theirs.
  */
-export async function adoptAuthHandoff(demo: boolean, token = pendingHandoff) {
+export async function adoptAuthHandoff(allowed: boolean, token = pendingHandoff) {
   pendingHandoff = null
-  if (!token || !demo) {
+  if (!token || !allowed) {
     return
   }
   pb.authStore.save(token)

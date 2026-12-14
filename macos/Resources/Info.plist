@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleExecutable</key>
+	<string>Lemmary</string>
+	<key>CFBundleIconFile</key>
+	<string>Lemmary</string>
+	<key>CFBundleIdentifier</key>
+	<string>eu.buldezir.lemmary</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>Lemmary</string>
+	<key>CFBundleDisplayName</key>
+	<string>Lemmary</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<!-- A local build. A release's version and build number come from its tag
+	     (.github/workflows/macos.yml); 0.1 is not one, so it never updates. -->
+	<key>CFBundleShortVersionString</key>
+	<string>0.1</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<!-- bundle.sh replaces it with the newest minimum of the binaries it bundles. -->
+	<key>LSMinimumSystemVersion</key>
+	<string>14.0</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSPrincipalClass</key>
+	<string>NSApplication</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.productivity</string>
+	<!-- A menu bar item and nothing else: no Dock tile, no menu bar of its own. -->
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSHumanReadableCopyright</key>
+	<string>(c) 2026 Alexander Arutyunov.</string>
+	<!-- The server finds network scanners over Bonjour (internal/escl). -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Lemmary looks for document scanners on your network, and other devices can open it when you allow them to.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_uscan._tcp</string>
+		<string>_uscans._tcp</string>
+	</array>
+	<!-- Sparkle (AppUpdater): the latest release's feed, which
+	     Scripts/appcast.sh writes, and the key its updates are signed with. -->
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUFeedURL</key>
+	<string>https://github.com/buldezir/lemmary/releases/latest/download/Lemmary-macOS-appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>wuV3Mxm8tUcf9QK2MYntEZcdlKlUZkG5gYyrox1x/8c=</string>
+</dict>
+</plist>

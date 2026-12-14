@@ -14,6 +14,8 @@ backend/local_ai
 # The development overlay, when it has been checked out inside the tree (CI
 # does this; a local checkout keeps it outside).
 dev
+# The Mac app, and its build output: the image has no use for either.
+macos
 *.md
 !docs/
 !docs/**

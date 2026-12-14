@@ -546,7 +546,7 @@ async function resolveGate(): Promise<Gate> {
     return { kind: 'setup', status }
   }
 
-  await adoptAuthHandoff(meta.writableUntil !== undefined)
+  await adoptAuthHandoff(meta.writableUntil !== undefined || meta.authHandoff === true)
 
   let authenticated: boolean
   try {

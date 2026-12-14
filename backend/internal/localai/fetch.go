@@ -32,6 +32,7 @@ const (
 	EnvDir     = "LOCAL_AI_DIR"
 	EnvMirror  = "LOCAL_AI_MIRROR_URL"
 	EnvThreads = "LOCAL_AI_THREADS"
+	EnvIdle    = "LOCAL_AI_IDLE_MINUTES"
 
 	// DefaultDir sits outside pb_data, so the vault, backups and imports never
 	// see it. The Dockerfile creates it empty; outside the image, where it does
@@ -51,7 +52,10 @@ type Manager struct {
 	dir     string
 	mirror  string
 	threads int
-	client  *http.Client
+	// idle stops llama-server once it has gone this long unasked; zero keeps
+	// it running.
+	idle   time.Duration
+	client *http.Client
 
 	mu       sync.Mutex
 	progress map[string]*progress
@@ -95,15 +99,16 @@ func New(dir, mirror string, threads int) *Manager {
 		// ponytail: one deadline for the largest file (334 MB); a stalled
 		// transfer holds its asset until then. Add a read-idle timeout if that
 		// bites.
-		client:     &http.Client{Timeout: time.Hour},
-		threads:    threads,
-		progress:   map[string]*progress{},
-		locks:      map[string]*sync.Mutex{},
-		requested:  map[Job]int{},
+		client:    &http.Client{Timeout: time.Hour},
+		threads:   threads,
+		progress:  map[string]*progress{},
+		locks:     map[string]*sync.Mutex{},
+		requested: map[Job]int{},
 	}
 }
 
-// FromEnv reads LOCAL_AI_DIR, LOCAL_AI_MIRROR_URL and LOCAL_AI_THREADS once.
+// FromEnv reads LOCAL_AI_DIR, LOCAL_AI_MIRROR_URL, LOCAL_AI_THREADS and
+// LOCAL_AI_IDLE_MINUTES once.
 func FromEnv() *Manager {
 	dir := strings.TrimSpace(os.Getenv(EnvDir))
 	if dir == "" {
@@ -113,7 +118,11 @@ func FromEnv() *Manager {
 		}
 	}
 	threads, _ := strconv.Atoi(strings.TrimSpace(os.Getenv(EnvThreads)))
-	return New(dir, os.Getenv(EnvMirror), threads)
+	m := New(dir, os.Getenv(EnvMirror), threads)
+	if minutes, err := strconv.Atoi(strings.TrimSpace(os.Getenv(EnvIdle))); err == nil && minutes > 0 {
+		m.idle = time.Duration(minutes) * time.Minute
+	}
+	return m
 }
 
 func (m *Manager) path(elem ...string) string {
@@ -464,7 +473,7 @@ func kept(rel string, keep []string) bool {
 		return true
 	}
 	for _, k := range keep {
-		if strings.HasPrefix(rel, k) {
+		if rest, ok := strings.CutPrefix(rel, k); ok && !strings.Contains(rest, "/") {
 			return true
 		}
 	}
