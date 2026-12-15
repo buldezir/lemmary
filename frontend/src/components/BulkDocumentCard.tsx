@@ -6,6 +6,7 @@ import { pb } from '../lib/pb'
 import { DOCUMENT_STATUS_LABELS, DOCUMENT_STATUS_STYLES } from '../lib/documentStatus'
 import { SharedChip } from './DocumentCard'
 import { NewTabIcon } from './NewTabIcon'
+import { CardSummary, ReviewReason } from './ReviewReason'
 
 /**
  * A card that is a checkbox: clicking it selects rather than opens, so opening
@@ -25,7 +26,6 @@ export function BulkDocumentCard({
   const shared = Boolean(pb.authStore.record?.id) && document.user !== pb.authStore.record?.id
   const tags = document.expand?.tags ?? []
   const status = DOCUMENT_STATUS_STYLES[document.processing_status]
-  const summary = document.summary?.trim()
   const Wrapper = shared ? 'div' : 'label'
 
   return (
@@ -82,9 +82,8 @@ export function BulkDocumentCard({
         </p>
       </div>
 
-      <p className="line-clamp-3 text-sm text-ink-muted">
-        {summary || t('documentCard.noSummary')}
-      </p>
+      <CardSummary document={document} />
+      <ReviewReason document={document} newTab />
 
       {(shared || tags.length > 0) && (
         <div className="flex flex-wrap gap-1.5">
