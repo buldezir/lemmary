@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
-import { t, tNode } from '../i18n'
+import { t } from '../i18n'
 import { SHARED_TAG_NAME, type DocumentRecord } from '../lib/api/documents'
 import { CORRESPONDENT_FIELD_ID, DOCUMENT_TYPE_FIELD_ID, optionName } from '../lib/api/customFields'
 import { pb } from '../lib/pb'
@@ -8,11 +8,11 @@ import {
   canMarkReviewed as reviewable,
   DOCUMENT_STATUS_LABELS,
   DOCUMENT_STATUS_STYLES,
-  reviewReason,
 } from '../lib/documentStatus'
 import { summarizeJob, type ProcessingJobRecord } from '../lib/processing'
 import { pendingTagSuggestions } from '../lib/tagSuggestions'
 import { ProcessingStatus } from './ProcessingStatus'
+import { CardSummary, ReviewReason } from './ReviewReason'
 import { SuggestedTags } from './SuggestedTags'
 import { Button } from './ui'
 
@@ -49,55 +49,6 @@ export function SharedChip() {
       {SHARED_TAG_NAME}
     </span>
   )
-}
-
-function CardDescription({ document }: { document: DocumentRecord }) {
-  const summary = document.summary?.trim()
-  if (summary) {
-    return <p className="line-clamp-3 text-sm text-ink-muted">{summary}</p>
-  }
-  if (document.processing_status !== 'needs_review') {
-    return <p className="line-clamp-3 text-sm text-ink-muted">{t('documentCard.noSummary')}</p>
-  }
-
-  // With no summary to show, say why the document is waiting instead.
-  return <ReviewReason document={document} />
-}
-
-function ReviewReason({ document }: { document: DocumentRecord }) {
-  switch (reviewReason(document)) {
-    case 'duplicate': {
-      const originalTitle =
-        document.expand?.duplicate_of?.title?.trim() || t('documentCard.anotherDocument')
-      return (
-        <p className="line-clamp-3 text-sm text-amber-800">
-          {tNode('documentCard.possibleDuplicate', {
-            link: (
-              <Link
-                to="/document/$documentId"
-                params={{ documentId: document.duplicate_of! }}
-                className="relative z-10 pointer-events-auto font-medium underline underline-offset-2 hover:text-amber-950"
-              >
-                {originalTitle}
-              </Link>
-            ),
-          })}
-        </p>
-      )
-    }
-    case 'low_confidence': {
-      const pct = Math.round((document.confidence ?? 0) * 100)
-      return (
-        <p className="line-clamp-3 text-sm text-amber-800">
-          {t('documentCard.lowConfidence', { pct })}
-        </p>
-      )
-    }
-    default:
-      return (
-        <p className="line-clamp-3 text-sm text-amber-800">{t('documentCard.waitingForReview')}</p>
-      )
-  }
 }
 
 export function DocumentCard({
@@ -217,28 +168,25 @@ export function DocumentCard({
         </div>
 
         {imageUrl ? (
-          <>
-            <div className="relative overflow-hidden">
-              <img
-                src={imageUrl}
-                alt=""
-                loading="lazy"
-                onError={() => {
-                  setFailedUrl(imageUrl)
-                  onPreviewError?.()
-                }}
-                // ponytail: the box is an A4 page less its bottom fifth; other
-                // shapes are cropped to it too, measure naturalWidth/Height if that bites.
-                className="aspect-[1/1.13] w-full border border-line bg-bright object-cover object-top"
-              />
-              {tagChips}
-            </div>
-            {/* The image stands in for the summary, not for why the document waits. */}
-            {document.processing_status === 'needs_review' && <ReviewReason document={document} />}
-          </>
+          <div className="relative overflow-hidden">
+            <img
+              src={imageUrl}
+              alt=""
+              loading="lazy"
+              onError={() => {
+                setFailedUrl(imageUrl)
+                onPreviewError?.()
+              }}
+              // ponytail: the box is an A4 page less its bottom fifth; other
+              // shapes are cropped to it too, measure naturalWidth/Height if that bites.
+              className="aspect-[1/1.13] w-full border border-line bg-bright object-cover object-top"
+            />
+            {tagChips}
+          </div>
         ) : (
-          <CardDescription document={document} />
+          <CardSummary document={document} />
         )}
+        <ReviewReason document={document} />
 
         <ProcessingStatus summary={summarizeJob(document.processing_status === 'failed' ? job : null)} />
 
