@@ -47,6 +47,7 @@ import {
   summarizeJob,
 } from '../lib/processing'
 import { ProcessingStatus } from '../components/ProcessingStatus'
+import { ReviewNotice } from '../components/ReviewReason'
 import { ProcessingSteps } from '../components/ProcessingSteps'
 import { Button } from '../components/ui'
 import { UnlockDialog } from '../components/UnlockDialog'
@@ -666,22 +667,7 @@ export function DocumentDetailPage() {
           onUnlocked={() => void reloadDocumentAndJob().catch(() => {})}
         />
       )}
-      {document.duplicate_of && (
-        <div className="rounded-xs border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-          {tNode('documentPage.duplicateOf', {
-            link: (
-              <Link
-                to="/document/$documentId"
-                params={{ documentId: document.duplicate_of }}
-                className="font-medium underline"
-              >
-                {document.expand?.duplicate_of?.title?.trim() || document.duplicate_of}
-              </Link>
-            ),
-          })}{' '}
-          {t('documentPage.duplicateReview')}
-        </div>
-      )}
+      <ReviewNotice document={document} owned={owned} />
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
         <div>
           <Link to={back} className="text-sm text-ink-soft hover:text-oxblood">
