@@ -85,6 +85,57 @@ struct ServerLaunchTests {
         }
         #expect(!EnvFile.sets("AUTH_HANDOFF", in: "AUTH_HANDOFF_ENABLED=1"))
     }
+
+    @Test func theEnvFileDecidesTheLogLevelAndTheThreads() {
+        let own = launch.environment(inheriting: ["LOG_LEVEL": "warn"], envFile: "# LOG_LEVEL=debug\n")
+        #expect(own["LOG_LEVEL"] == "warn")
+        #expect(own["OMP_NUM_THREADS"] == "1")
+        #expect(own["OPENBLAS_NUM_THREADS"] == "1")
+        let file = "LOG_LEVEL=debug\nOMP_NUM_THREADS=4\nOPENBLAS_NUM_THREADS=4\nLOCAL_AI_IDLE_MINUTES=0\n"
+        let env = launch.environment(inheriting: ["LOG_LEVEL": "warn"], envFile: file)
+        #expect(env["LOG_LEVEL"] == nil)
+        #expect(env["OMP_NUM_THREADS"] == nil)
+        #expect(env["OPENBLAS_NUM_THREADS"] == nil)
+        #expect(env["LOCAL_AI_IDLE_MINUTES"] == "5")
+    }
+
+    @Test func ownsOnlyTheLlamaServerOfItsOwnEngine() {
+        #expect(launch.ownsEngine(at: "/Users/a/Library/Application Support/Lemmary/local_ai/bin/llama-b11936/llama-server"))
+        #expect(!launch.ownsEngine(at: "/Users/a/Library/Application Support/Lemmary/local_ai/bin/lit-1.0/lit"))
+        #expect(!launch.ownsEngine(at: "/Users/a/Library/Application Support/Lemmary/local_ai-other/bin/llama-server"))
+        #expect(!launch.ownsEngine(at: "/Users/a/Library/Application Support/eu.buldezir.lemmary.updatetest/local_ai/bin/llama-b11936/llama-server"))
+        #expect(!launch.ownsEngine(at: "/opt/homebrew/bin/llama-server"))
+    }
+}
+
+struct ProcessesTests {
+    @Test func tellsWhoListensOnAPort() throws {
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        defer { close(fd) }
+        var address = sockaddr_in()
+        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        try withUnsafeMutablePointer(to: &address) { pointer in
+            try pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                try #require(bind(fd, $0, length) == 0)
+                try #require(getsockname(fd, $0, &length) == 0)
+            }
+        }
+        let port = Int(UInt16(bigEndian: address.sin_port))
+        #expect(!Processes.listens(getpid(), onTCPPort: port), "bound, but not listening yet")
+        try #require(listen(fd, 1) == 0)
+        #expect(Processes.listens(getpid(), onTCPPort: port))
+        #expect(!Processes.listens(getpid(), onTCPPort: port == 1 ? 2 : port - 1))
+        #expect(!Processes.listens(1, onTCPPort: port), "another process's port")
+    }
+
+    @Test func findsItselfAmongTheProcesses() {
+        #expect(Processes.all().contains(getpid()))
+        #expect(Processes.path(of: getpid())?.isEmpty == false)
+        #expect(Processes.path(of: 0) == nil)
+    }
 }
 
 struct ChannelTests {

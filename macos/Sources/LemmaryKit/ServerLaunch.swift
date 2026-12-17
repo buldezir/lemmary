@@ -117,15 +117,26 @@ public struct ServerLaunch: Sendable, Equatable {
     /// The server's own API, on loopback whichever interfaces it listens on.
     public func api(_ path: String) -> URL { URL(string: "http://127.0.0.1:\(port)\(path)")! }
 
+    /// Whether the executable at `path` is the llama-server of this copy's
+    /// Engine, which nothing but its server starts.
+    public func ownsEngine(at path: String) -> Bool {
+        let dir = localAIDir.path.hasSuffix("/") ? localAIDir.path : localAIDir.path + "/"
+        return path.hasPrefix(dir) && path.hasSuffix("/llama-server")
+    }
+
     /// Opens Lemmary signed in to the session `token` is: the web app adopts
     /// it from the fragment, which the browser never sends to the server.
     public func signedInURL(token: String) -> URL { URL(string: "\(url.absoluteString)/#auth=\(token)")! }
 
     /// The app's own environment with what the server needs on a Mac. A `.env`
-    /// in the working directory, whose text is `envFile`, adds to it but
-    /// cannot override these, AUTH_HANDOFF_ENABLED apart.
+    /// in the working directory, whose text is `envFile`, adds to it. The
+    /// server never lets one replace what its environment already has, so a
+    /// variable the `.env` may decide is left out when it names it.
     public func environment(inheriting base: [String: String], envFile: String = "") -> [String: String] {
         var env = base
+        func unlessTheEnvFileSets(_ key: String, _ value: String) {
+            env[key] = EnvFile.sets(key, in: envFile) ? nil : value
+        }
         env["LOCAL_AI_DIR"] = localAIDir.path
         // Chosen in the panel, so the panel is where it changes.
         if let importDir { env["INGEST_DIR"] = importDir.path }
@@ -133,17 +144,16 @@ public struct ServerLaunch: Sendable, Equatable {
         env["UPDATE_CHECK_ENABLED"] = "0"
         // Open Lemmary signs the owner in with a link. Once other devices are
         // let in, other people may have accounts, and such a link could sign
-        // the owner into one of theirs. The server never lets a .env replace
-        // what its environment already has, so a .env that names it gets it.
-        env["AUTH_HANDOFF_ENABLED"] = EnvFile.sets("AUTH_HANDOFF_ENABLED", in: envFile) ? nil : lan ? "0" : "1"
+        // the owner into one of theirs.
+        unlessTheEnvFileSets("AUTH_HANDOFF_ENABLED", lan ? "0" : "1")
         // A desktop's memory is shared with everything else on it, and the
         // embedder starts again in a fraction of a second on Apple silicon.
         env["LOCAL_AI_IDLE_MINUTES"] = "5"
         // As in the image: one thread apiece, or a vector search starts one
         // per core inside a server that is already busy.
-        env["OPENBLAS_NUM_THREADS"] = "1"
-        env["OMP_NUM_THREADS"] = "1"
-        env["LOG_LEVEL"] = env["LOG_LEVEL"] ?? "info"
+        unlessTheEnvFileSets("OPENBLAS_NUM_THREADS", "1")
+        unlessTheEnvFileSets("OMP_NUM_THREADS", "1")
+        unlessTheEnvFileSets("LOG_LEVEL", env["LOG_LEVEL"] ?? "info")
         if let version, let named = Channel(version: version).serverVersion(version) { env["LEMMARY_VERSION"] = named }
         if let revision { env["LEMMARY_REVISION"] = revision }
         return env

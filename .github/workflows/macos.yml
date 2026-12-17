@@ -302,7 +302,7 @@ jobs:
             { grep -vxF "$zip" || true; } | while read -r stale; do gh release delete-asset "$FEED" "$stale" --yes; done
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: app
     runs-on: ubuntu-latest
     permissions:
@@ -333,8 +333,10 @@ jobs:
           gh release upload "$TAG" Lemmary-macOS-arm64.zip Lemmary-macOS-SHA256SUMS --clobber
 
           # The feed is what every installed app updates from, so it moves
-          # last, when the zip it names is there, and only forward: not to a
-          # pre-release, and not back when an older tag is built again.
+          # last, when the zip it names is there, and never back: not to a
+          # pre-release, and not when an older tag is built again. The newest
+          # tag built again does replace it: the feed signs the zip's bytes,
+          # and that zip was replaced above.
           if [[ $TAG == *-* ]]; then exit 0; fi
           build() { sed -n 's:.*<sparkle\:version>\([0-9]*\)</sparkle\:version>.*:\1:p' "$@"; }
           new=$(build Lemmary-macOS-appcast.xml)
@@ -345,7 +347,7 @@ jobs:
               --title "Lemmary for Mac: update feed" \
               --notes "The Sparkle feed Lemmary for Mac updates from, replaced by each release. Not a Lemmary release."
           fi
-          if [ "${old:-0}" -ge "$new" ]; then
+          if [ "${old:-0}" -gt "$new" ]; then
             echo "The feed already offers build $old; leaving it."
           else
             gh release upload "$FEED" Lemmary-macOS-appcast.xml --clobber

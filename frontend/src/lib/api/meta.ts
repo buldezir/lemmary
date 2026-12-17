@@ -34,7 +34,7 @@ export type AppMeta = {
   ingestImap?: boolean
   /** Whether FEEDBACK_ENABLED leaves the Feedback dialog on. */
   feedback?: boolean
-  /** Whether AUTH_HANDOFF_ENABLED lets a link hand a session over. */
+  /** Whether AUTH_HANDOFF_ENABLED lets a link hand a session over, which it does while there is one account. */
   authHandoff?: boolean
   /** When a hosted instance stops taking changes (ms since the epoch); absent for any other. */
   writableUntil?: number

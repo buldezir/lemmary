@@ -82,6 +82,11 @@ func resolvedAccent(app core.App) string {
 	return defaultAccent
 }
 
+func soleAccount(app core.App) bool {
+	n, err := app.CountRecords("users")
+	return err == nil && n <= 1
+}
+
 func handleGetMeta(app core.App, rt *config.Runtime, ingestDirEnabled, ingestIMAPEnabled, feedbackEnabled, authHandoff bool) func(*core.RequestEvent) error {
 	version, revision := os.Getenv(updatecheck.EnvVersion), os.Getenv(updatecheck.EnvRevision)
 	return func(e *core.RequestEvent) error {
@@ -96,8 +101,7 @@ func handleGetMeta(app core.App, rt *config.Runtime, ingestDirEnabled, ingestIMA
 			// Public: the SPA needs both before anyone has signed in.
 			"passkeys": passkeyLoginAvailable(app, e),
 			"managed":  rt.Managed(),
-			// Public too: a handed-over session is adopted before sign-in.
-			"auth_handoff": authHandoff,
+			"auth_handoff": authHandoff && soleAccount(app),
 			// Public because it shapes what a regular user sees, while only an
 			// admin can change it.
 			"always_require_review": rt.AlwaysRequireReview(),

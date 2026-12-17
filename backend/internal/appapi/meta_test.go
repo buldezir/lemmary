@@ -11,6 +11,7 @@ import (
 
 	"lemmary/backend/internal/aiprovider"
 	"lemmary/backend/internal/config"
+	"lemmary/backend/internal/testpb"
 	"lemmary/backend/internal/updatecheck"
 )
 
@@ -128,7 +129,16 @@ func TestMetaCarriesTheImageVersion(t *testing.T) {
 	t.Setenv(updatecheck.EnvVersion, "v2026.10.13")
 	t.Setenv(updatecheck.EnvRevision, "570da0c7abc")
 
-	handler := handleGetMeta(bootNamedApp(t, "", false), config.NewRuntime(config.AIEnv{}), false, false, true, true)
+	app := testpb.Open(t)
+	meta := getMeta(t, app, true)
+	if meta["version"] != "v2026.10.13" || meta["revision"] != "570da0c7abc" || meta["feedback"] != true {
+		t.Fatalf("version = %v, revision = %v, feedback = %v", meta["version"], meta["revision"], meta["feedback"])
+	}
+}
+
+func getMeta(t *testing.T, app core.App, authHandoff bool) map[string]any {
+	t.Helper()
+	handler := handleGetMeta(app, config.NewRuntime(config.AIEnv{}), false, false, true, authHandoff)
 	rec := httptest.NewRecorder()
 	e := &core.RequestEvent{}
 	e.Response = rec
@@ -136,12 +146,31 @@ func TestMetaCarriesTheImageVersion(t *testing.T) {
 	if err := handler(e); err != nil {
 		t.Fatal(err)
 	}
-
 	var meta map[string]any
 	if err := json.Unmarshal(rec.Body.Bytes(), &meta); err != nil {
 		t.Fatal(err)
 	}
-	if meta["version"] != "v2026.10.13" || meta["revision"] != "570da0c7abc" || meta["feedback"] != true || meta["auth_handoff"] != true {
-		t.Fatalf("version = %v, revision = %v, feedback = %v, auth_handoff = %v", meta["version"], meta["revision"], meta["feedback"], meta["auth_handoff"])
+	return meta
+}
+
+// Not parallel: NewRuntime writes the process-global managed flag.
+func TestMetaOffersAHandoffOnlyWhileThereIsOneAccount(t *testing.T) {
+	prev := aiprovider.Managed()
+	t.Cleanup(func() { aiprovider.SetManaged(prev) })
+
+	app := testpb.Open(t)
+	if got := getMeta(t, app, true)["auth_handoff"]; got != true {
+		t.Fatalf("before any account: auth_handoff = %v", got)
+	}
+	makeQueueUser(t, app, "owner@example.com")
+	if got := getMeta(t, app, true)["auth_handoff"]; got != true {
+		t.Fatalf("with the owner's account alone: auth_handoff = %v", got)
+	}
+	if got := getMeta(t, app, false)["auth_handoff"]; got != false {
+		t.Fatalf("without AUTH_HANDOFF_ENABLED: auth_handoff = %v", got)
+	}
+	makeQueueUser(t, app, "other@example.com")
+	if got := getMeta(t, app, true)["auth_handoff"]; got != false {
+		t.Fatalf("with a second account: auth_handoff = %v", got)
 	}
 }

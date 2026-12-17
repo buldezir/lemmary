@@ -63,9 +63,8 @@ let pendingHandoff = typeof window === 'undefined' ? null : takeAuthHandoff(wind
 /**
  * A demo's landing site, or Lemmary for Mac, signs the visitor in and hands the
  * session over in the URL fragment. Only an instance that allows it adopts one:
- * a demo, which has a single account, or one with AUTH_HANDOFF_ENABLED, whose
- * accounts are all its owner's. Elsewhere a link could sign somebody into an
- * account that is not theirs.
+ * a demo, or one with AUTH_HANDOFF_ENABLED, while it has a single account.
+ * Elsewhere a link could sign somebody into an account that is not theirs.
  *
  * The server is asked about the handed-over session under its own header, and
  * only its yes replaces the one this browser has: a link with a made-up token
@@ -76,11 +75,10 @@ export async function adoptAuthHandoff(allowed: boolean, token = pendingHandoff)
   if (!token || !allowed) {
     return
   }
-  try {
-    await pb.collection('users').authRefresh({ headers: { Authorization: token } })
-  } catch {
-    // Keeps the session there was, if any.
-  }
+  await pb
+    .collection('users')
+    .authRefresh({ headers: { Authorization: token } })
+    .catch(() => undefined)
 }
 
 export type OAuthProvider = {

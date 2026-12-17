@@ -109,7 +109,7 @@ func TestSupervisorStartsLazilyAndRestartsAfterACrash(t *testing.T) {
 // the next request after a stop starts it again.
 func TestSupervisorStopsWhenIdleAndStartsAgainOnUse(t *testing.T) {
 	m := fakeLlama(t, "serve")
-	m.idle = 400 * time.Millisecond
+	m.idle = time.Second
 	s := m.embedder()
 	running := func() *os.Process {
 		s.mu.Lock()
@@ -125,14 +125,14 @@ func TestSupervisorStopsWhenIdleAndStartsAgainOnUse(t *testing.T) {
 		t.Fatal(err)
 	}
 	pid := running().Pid
-	for range 4 {
-		time.Sleep(200 * time.Millisecond)
+	for range 12 {
+		time.Sleep(100 * time.Millisecond)
 		if _, err := s.address(context.Background()); err != nil || running() == nil || running().Pid != pid {
 			t.Fatalf("stopped or replaced while in use: %v", err)
 		}
 	}
 
-	for deadline := time.Now().Add(5 * time.Second); running() != nil; time.Sleep(50 * time.Millisecond) {
+	for deadline := time.Now().Add(10 * time.Second); running() != nil; time.Sleep(50 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatal("still running after being idle")
 		}

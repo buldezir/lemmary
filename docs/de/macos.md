@@ -58,12 +58,17 @@ selbst an.
 
 Die App meldet Sie an, indem sie Ihre Sitzung im Link an den Browser übergibt;
 der Server nimmt sie an, weil die App `AUTH_HANDOFF_ENABLED` setzt (siehe
-[Konfiguration](/de/setup#environment-variables)). Ist **Andere Geräte im
-Netzwerk zulassen** eingeschaltet, setzt sie es nicht: Dann können andere
-Personen Konten haben, und ein solcher Link könnte Sie in eines davon anmelden;
-**Lemmary öffnen** zeigt dann die Anmeldeseite. Um selbst zu entscheiden, tragen
-Sie `AUTH_HANDOFF_ENABLED=1` oder `=0` in die `.env` [unten](#configuration)
-ein.
+[Konfiguration](/de/setup#environment-variables)), und nur, solange Ihr Konto
+das einzige ist: Wer sonst ein Konto hat, könnte Ihnen einen solchen Link
+schicken, der Sie in sein Konto anmeldet. Sobald es ein zweites Konto gibt, auf
+welchem Weg auch immer es erreicht wird, zeigt **Lemmary öffnen** die
+Anmeldeseite.
+
+Ist **Andere Geräte im Netzwerk zulassen** eingeschaltet, setzt die App es
+nicht, und **Lemmary öffnen** zeigt ebenfalls die Anmeldeseite. Um selbst zu
+entscheiden, tragen Sie `AUTH_HANDOFF_ENABLED=1` oder `=0` in die `.env`
+[unten](#configuration) ein; auch mit `=1` werden Sie nur angemeldet, solange
+Ihr Konto das einzige ist.
 
 ## Importieren {#importing}
 

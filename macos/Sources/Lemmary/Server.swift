@@ -91,16 +91,15 @@ final class Server {
     private var restartWhenStopped = false
     private var restartTask: Task<Void, Never>?
     private var healthTask: Task<Void, Never>?
-    /// The first launch opens Lemmary in the browser once it can.
     private var openWhenReady = !UserDefaults.standard.bool(forKey: "Opened")
 
     func start() {
         guard process == nil else { return }
         restartTask?.cancel()
         stopping = false
-        Self.reapStale()
-
         let launch = launch
+        Self.reapStale(launch)
+
         try? FileManager.default.createDirectory(at: Paths.appSupport, withIntermediateDirectories: true)
         if !FileManager.default.fileExists(atPath: Paths.envFile.path) {
             try? EnvFile.defaults.write(to: Paths.envFile, atomically: true, encoding: .utf8)
@@ -172,7 +171,10 @@ final class Server {
         while process.isRunning && ContinuousClock.now < deadline {
             usleep(50_000)
         }
-        if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+        if process.isRunning {
+            kill(process.processIdentifier, SIGKILL)
+            Self.reapEngine(launch)
+        }
         try? FileManager.default.removeItem(at: Paths.pidFile)
     }
 
@@ -193,7 +195,16 @@ final class Server {
 
     func open() {
         let launch = launch
+        guard servesPort(launch) else { return }
         Task { NSWorkspace.shared.open(await Account.signedInURL(launch)) }
+    }
+
+    /// Whether what answers on the port is this run's server. Something else
+    /// may have taken the port first, another user's process for one, and the
+    /// admin's password must not be sent to it.
+    private func servesPort(_ launch: ServerLaunch) -> Bool {
+        guard let process, process.isRunning else { return false }
+        return Processes.listens(process.processIdentifier, onTCPPort: launch.port)
     }
 
     private func exited(_ code: Int32) {
@@ -229,7 +240,7 @@ final class Server {
                 request.timeoutInterval = 3
                 let code = (try? await URLSession.shared.data(for: request)).flatMap { ($0.1 as? HTTPURLResponse)?.statusCode }
                 guard let self, !Task.isCancelled else { return }
-                if code == 200 {
+                if code == 200, servesPort(launch) {
                     failures = 0
                     if status != .ready {
                         await Account.ensure(launch)
@@ -255,8 +266,11 @@ final class Server {
     /// names a process that really is the `lemmary-server` of a copy of this
     /// app: not what the pid has gone to since, and not the server of a build
     /// with another bundle ID, which has data of its own.
-    private static func reapStale() {
-        defer { try? FileManager.default.removeItem(at: Paths.pidFile) }
+    private static func reapStale(_ launch: ServerLaunch) {
+        defer {
+            try? FileManager.default.removeItem(at: Paths.pidFile)
+            reapEngine(launch)
+        }
         guard let text = try? String(contentsOf: Paths.pidFile, encoding: .utf8),
               let pid = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)), pid > 0,
               isOwnServer(pid) else { return }
@@ -271,12 +285,19 @@ final class Server {
     /// Asked before every signal: a stale server is nobody's child here, so
     /// the pid of one that has exited may be another process's already.
     private static func isOwnServer(_ pid: pid_t) -> Bool {
-        var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN) * 4)
-        return proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 && Paths.identity.ownsServer(at: string(buffer))
+        Processes.path(of: pid).map(Paths.identity.ownsServer) ?? false
+    }
+
+    /// llama-server has a process group of its own, so it outlives a server
+    /// that crashed or was killed, with nothing left to stop it: outside a
+    /// container no init does. Called while no server of this copy runs.
+    private static func reapEngine(_ launch: ServerLaunch) {
+        for pid in Processes.all() where Processes.path(of: pid).map(launch.ownsEngine) ?? false {
+            kill(pid, SIGKILL)
+        }
     }
 }
 
-/// A C string from a fixed-size buffer.
 private func string(_ buffer: [CChar]) -> String {
     String(decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
 }

@@ -243,10 +243,6 @@ func TestManifestIsConsistent(t *testing.T) {
 	}
 }
 
-// Outside the image /app/local_ai does not exist, and creating it fails for
-// anyone but root: the default is then local_ai beside a `go run` checkout's
-// pb_data. A relative directory is made absolute, since llama-server and lit
-// run in directories of their own.
 // An install's marker holds its asset's fingerprint, so one that changes
 // without a new llama.cpp build makes every upgraded instance download
 // llama-server again, and leaves an air-gapped one without embeddings.
@@ -266,6 +262,10 @@ func TestLinuxLlamaFingerprintOutlivesAnUpgrade(t *testing.T) {
 	}
 }
 
+// Outside the image /app/local_ai does not exist, and creating it fails for
+// anyone but root: the default is then local_ai beside a `go run` checkout's
+// pb_data. A relative directory is made absolute, since llama-server and lit
+// run in directories of their own.
 func TestFromEnvDefaultsOutsideTheImage(t *testing.T) {
 	if _, err := os.Stat(DefaultDir); err == nil {
 		t.Skip("running inside the image")

@@ -53,11 +53,15 @@ signs you in, and you sign in yourself.
 
 The app signs you in by handing your session to the browser in the link, which
 the server accepts because the app sets `AUTH_HANDOFF_ENABLED`
-(see [Configuration](/setup#environment-variables)). With **Allow other devices
-on this network** on, it does not: other people may then have accounts, and a
-link like that could sign you into one of theirs, so **Open Lemmary** opens the
-sign-in page. To decide yourself, put `AUTH_HANDOFF_ENABLED=1` or `=0` in the
-`.env` [below](#configuration).
+(see [Configuration](/setup#environment-variables)), and only while yours is
+the only account: someone else with an account could send you a link like that,
+which would sign you into theirs. Once there is a second account, however
+people reach it, **Open Lemmary** opens the sign-in page.
+
+With **Allow other devices on this network** on, the app does not set it, and
+**Open Lemmary** opens the sign-in page as well. To decide yourself, put
+`AUTH_HANDOFF_ENABLED=1` or `=0` in the `.env` [below](#configuration); `=1`
+still signs you in only while yours is the only account.
 
 ## Importing {#importing}
 

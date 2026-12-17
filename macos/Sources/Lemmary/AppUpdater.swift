@@ -20,7 +20,6 @@ final class AppUpdater: NSObject {
     var updates: Bool { channel != .local }
     /// The version a daily check found, until the user looks at it.
     private(set) var available: String?
-    /// False while a check or an update is under way.
     private(set) var canCheck = false
 
     @ObservationIgnored private var controller: SPUStandardUpdaterController?
@@ -32,7 +31,6 @@ final class AppUpdater: NSObject {
         super.init()
     }
 
-    /// Starts the daily checks, once, when the app launches.
     func start() {
         guard updates, controller == nil else { return }
         let controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: self, userDriverDelegate: self)
@@ -47,7 +45,6 @@ final class AppUpdater: NSObject {
         controller?.checkForUpdates(nil)
     }
 
-    /// The menu item that offers the update a daily check found, or a check.
     var menuTitle: String {
         available.map { String(localized: "Update to \($0)…") } ?? String(localized: "Check for Updates…")
     }
