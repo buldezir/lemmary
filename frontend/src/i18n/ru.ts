@@ -1521,6 +1521,11 @@ export const ru: Catalog = {
   'documentPage.duplicateOf': 'Возможный дубликат документа {link}.',
   'documentPage.duplicateReview':
     'Удалите ненужный или отметьте этот как проверенный, чтобы оставить оба.',
+  'documentPage.lowConfidence':
+    'Извлечённые данные могут быть неверны: уверенность извлечения {pct}%, ниже {min}%.',
+  'documentPage.waitingForReview': 'Ожидает вашей проверки.',
+  'documentPage.checkReview':
+    'Проверьте данные, затем сохраните исправления или отметьте документ как проверенный.',
   'documentPage.status': 'Статус: {status}',
   'documentPage.preview': 'Предпросмотр',
   'documentPage.openFile': 'Открыть файл',

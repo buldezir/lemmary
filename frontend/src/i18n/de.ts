@@ -1390,6 +1390,11 @@ export const de: Catalog = {
   'documentPage.duplicateOf': 'Mögliches Duplikat von {link}.',
   'documentPage.duplicateReview':
     'Löschen Sie das, das Sie nicht benötigen, oder markieren Sie dieses als geprüft, um beide zu behalten.',
+  'documentPage.lowConfidence':
+    'Die erkannten Angaben könnten falsch sein: Die Extraktionssicherheit lag bei {pct} %, unter {min} %.',
+  'documentPage.waitingForReview': 'Wartet auf Ihre Prüfung.',
+  'documentPage.checkReview':
+    'Prüfen Sie die Angaben und speichern Sie Ihre Korrekturen, oder markieren Sie das Dokument als geprüft.',
   'documentPage.status': 'Status: {status}',
   'documentPage.preview': 'Vorschau',
   'documentPage.openFile': 'Datei öffnen',

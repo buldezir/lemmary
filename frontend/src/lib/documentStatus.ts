@@ -55,6 +55,16 @@ export function isDocumentStatus(value: unknown): value is DocumentStatus {
 /** Mirrors minExtractionConfidence in backend/internal/worker/step_extract_apply.go. */
 export const LOW_CONFIDENCE_THRESHOLD = 0.5
 
+/**
+ * A confidence as a whole percent; one under the threshold never rounds up to
+ * it, so "45%, below 50%" cannot come out as "50%, below 50%".
+ */
+export function confidencePercent(confidence: number): number {
+  const pct = Math.round(confidence * 100)
+  const floor = Math.round(LOW_CONFIDENCE_THRESHOLD * 100)
+  return confidence < LOW_CONFIDENCE_THRESHOLD ? Math.min(pct, floor - 1) : pct
+}
+
 export type ReviewReason = 'duplicate' | 'low_confidence' | 'awaiting'
 
 /**

@@ -1329,6 +1329,11 @@ export const en = {
   'documentPage.duplicateOf': 'Possible duplicate of {link}.',
   'documentPage.duplicateReview':
     'Delete the one you do not need, or mark this one reviewed to keep both.',
+  'documentPage.lowConfidence':
+    'The extracted details may be wrong: extraction confidence was {pct}%, below {min}%.',
+  'documentPage.waitingForReview': 'Waiting for your review.',
+  'documentPage.checkReview':
+    'Check the details, then save your corrections or mark this document reviewed.',
   'documentPage.status': 'Status: {status}',
   'documentPage.preview': 'Preview',
   'documentPage.openFile': 'Open file',

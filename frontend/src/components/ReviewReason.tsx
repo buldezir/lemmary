@@ -1,7 +1,8 @@
+import type { ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { t, tNode } from '../i18n'
 import type { DocumentRecord } from '../lib/api/documents'
-import { reviewReason } from '../lib/documentStatus'
+import { confidencePercent, LOW_CONFIDENCE_THRESHOLD, reviewReason } from '../lib/documentStatus'
 
 /** The summary, or a placeholder unless the review reason below takes its place. */
 export function CardSummary({ document }: { document: DocumentRecord }) {
@@ -43,7 +44,7 @@ export function ReviewReason({ document, newTab }: { document: DocumentRecord; n
       )
     }
     case 'low_confidence': {
-      const pct = Math.round((document.confidence ?? 0) * 100)
+      const pct = confidencePercent(document.confidence ?? 0)
       return (
         <p className="line-clamp-3 text-sm text-amber-800">
           {t('documentCard.lowConfidence', { pct })}
@@ -55,4 +56,46 @@ export function ReviewReason({ document, newTab }: { document: DocumentRecord; n
         <p className="line-clamp-3 text-sm text-amber-800">{t('documentCard.waitingForReview')}</p>
       )
   }
+}
+
+/**
+ * The document page's banner: why the document waits and, for its owner, how
+ * to finish the review. A duplicate says so in any status.
+ */
+export function ReviewNotice({ document, owned }: { document: DocumentRecord; owned: boolean }) {
+  if (!document.duplicate_of && document.processing_status !== 'needs_review') {
+    return null
+  }
+  let reason: ReactNode
+  let hint = t('documentPage.checkReview')
+  switch (reviewReason(document)) {
+    case 'duplicate':
+      reason = tNode('documentPage.duplicateOf', {
+        link: (
+          <Link
+            to="/document/$documentId"
+            params={{ documentId: document.duplicate_of! }}
+            className="font-medium underline"
+          >
+            {document.expand?.duplicate_of?.title?.trim() || document.duplicate_of}
+          </Link>
+        ),
+      })
+      hint = t('documentPage.duplicateReview')
+      break
+    case 'low_confidence':
+      reason = t('documentPage.lowConfidence', {
+        pct: confidencePercent(document.confidence ?? 0),
+        min: Math.round(LOW_CONFIDENCE_THRESHOLD * 100),
+      })
+      break
+    default:
+      reason = t('documentPage.waitingForReview')
+  }
+  return (
+    <div className="rounded-xs border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+      {reason}
+      {owned && <> {hint}</>}
+    </div>
+  )
 }
