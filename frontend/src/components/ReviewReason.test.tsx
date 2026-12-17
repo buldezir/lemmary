@@ -73,9 +73,18 @@ describe('ReviewNotice', () => {
     expect(html).toContain('save your corrections or mark this document reviewed.')
   })
 
-  it('names what can hold a confident document for review', () => {
-    const html = notice(doc({ processing_status: 'needs_review', confidence: 0.92 }))
-    expect(html).toContain('a rule or the setting “Always require review for new documents”')
+  it('never shows a confidence under the threshold as reaching it', () => {
+    expect(notice(doc({ processing_status: 'needs_review', confidence: 0.499 }))).toContain(
+      'extraction confidence was 49%, below 50%.',
+    )
+  })
+
+  it('names no cause it cannot tell for a confident or unrecorded confidence', () => {
+    for (const confidence of [0.92, 0]) {
+      const html = notice(doc({ processing_status: 'needs_review', confidence }))
+      expect(html).toContain('Waiting for your review. Check the details')
+      expect(html).not.toContain('rule')
+    }
   })
 
   it('names the original of a duplicate in any status', () => {

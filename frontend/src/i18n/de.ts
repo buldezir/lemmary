@@ -1392,8 +1392,7 @@ export const de: Catalog = {
     'Löschen Sie das, das Sie nicht benötigen, oder markieren Sie dieses als geprüft, um beide zu behalten.',
   'documentPage.lowConfidence':
     'Die erkannten Angaben könnten falsch sein: Die Extraktionssicherheit lag bei {pct} %, unter {min} %.',
-  'documentPage.waitingForReview':
-    'Wartet auf Ihre Prüfung, die eine Regel oder die Einstellung „{setting}“ verlangen kann.',
+  'documentPage.waitingForReview': 'Wartet auf Ihre Prüfung.',
   'documentPage.checkReview':
     'Prüfen Sie die Angaben und speichern Sie Ihre Korrekturen, oder markieren Sie das Dokument als geprüft.',
   'documentPage.status': 'Status: {status}',

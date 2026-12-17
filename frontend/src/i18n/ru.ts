@@ -1523,8 +1523,7 @@ export const ru: Catalog = {
     'Удалите ненужный или отметьте этот как проверенный, чтобы оставить оба.',
   'documentPage.lowConfidence':
     'Извлечённые данные могут быть неверны: уверенность извлечения {pct}%, ниже {min}%.',
-  'documentPage.waitingForReview':
-    'Ожидает вашей проверки: её может требовать правило или настройка «{setting}».',
+  'documentPage.waitingForReview': 'Ожидает вашей проверки.',
   'documentPage.checkReview':
     'Проверьте данные, затем сохраните исправления или отметьте документ как проверенный.',
   'documentPage.status': 'Статус: {status}',

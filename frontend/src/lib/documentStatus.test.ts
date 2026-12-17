@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import {
   canMarkReviewed,
+  confidencePercent,
   DOCUMENT_STATUSES,
   DOCUMENT_STATUS_LABELS,
   isDocumentStatus,
@@ -72,5 +73,15 @@ describe('canMarkReviewed', () => {
     for (const status of ['pending', 'processing', 'completed', 'cancelled']) {
       expect(canMarkReviewed({ processing_status: status })).toBe(false)
     }
+  })
+})
+
+describe('confidencePercent', () => {
+  test('rounds, but never up to the threshold from below it', () => {
+    expect(confidencePercent(0.45)).toBe(45)
+    expect(confidencePercent(0.495)).toBe(49)
+    expect(confidencePercent(0.4999)).toBe(49)
+    expect(confidencePercent(0.5)).toBe(50)
+    expect(confidencePercent(0.926)).toBe(93)
   })
 })

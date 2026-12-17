@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
 import { t, tNode } from '../i18n'
 import type { DocumentRecord } from '../lib/api/documents'
-import { LOW_CONFIDENCE_THRESHOLD, reviewReason } from '../lib/documentStatus'
+import { confidencePercent, LOW_CONFIDENCE_THRESHOLD, reviewReason } from '../lib/documentStatus'
 
 /** The summary, or a placeholder unless the review reason below takes its place. */
 export function CardSummary({ document }: { document: DocumentRecord }) {
@@ -44,7 +44,7 @@ export function ReviewReason({ document, newTab }: { document: DocumentRecord; n
       )
     }
     case 'low_confidence': {
-      const pct = Math.round((document.confidence ?? 0) * 100)
+      const pct = confidencePercent(document.confidence ?? 0)
       return (
         <p className="line-clamp-3 text-sm text-amber-800">
           {t('documentCard.lowConfidence', { pct })}
@@ -85,12 +85,12 @@ export function ReviewNotice({ document, owned }: { document: DocumentRecord; ow
       break
     case 'low_confidence':
       reason = t('documentPage.lowConfidence', {
-        pct: Math.round((document.confidence ?? 0) * 100),
+        pct: confidencePercent(document.confidence ?? 0),
         min: Math.round(LOW_CONFIDENCE_THRESHOLD * 100),
       })
       break
     default:
-      reason = t('documentPage.waitingForReview', { setting: t('settingsProcessing.alwaysReview') })
+      reason = t('documentPage.waitingForReview')
   }
   return (
     <div className="rounded-xs border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
