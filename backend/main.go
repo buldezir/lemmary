@@ -81,7 +81,7 @@ func run() int {
 	})
 
 	rt := config.NewRuntime(aiEnv)
-	appwire.Register(app, rt, publicDir, indexFallback)
+	appwire.Register(app, rt, &publicDir, &indexFallback)
 	// After appwire so the vault gate binds outside every core route.
 	if pre.Register != nil {
 		pre.Register(app)

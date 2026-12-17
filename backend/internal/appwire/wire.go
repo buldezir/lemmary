@@ -31,7 +31,8 @@ import (
 
 // Register wires the application hooks, APIs and the SPA static handler onto
 // app. publicDir holds the built frontend; indexFallback enables SPA routing.
-func Register(app *pocketbase.PocketBase, rt *config.Runtime, publicDir string, indexFallback bool) {
+// Both are flags, read when the server starts: they are parsed after this runs.
+func Register(app *pocketbase.PocketBase, rt *config.Runtime, publicDir *string, indexFallback *bool) {
 	// Read once so the enforcing hooks, the importer caps and the usage endpoint
 	// all see the same numbers. A plan is the managed operator's to set; a
 	// self-hosted install is unlimited whatever its environment says.
@@ -144,7 +145,7 @@ func Register(app *pocketbase.PocketBase, rt *config.Runtime, publicDir string, 
 	app.OnServe().Bind(&hook.Handler[*core.ServeEvent]{
 		Func: func(e *core.ServeEvent) error {
 			if !e.Router.HasRoute(http.MethodGet, "/{path...}") {
-				e.Router.GET("/{path...}", staticWithCacheControl(os.DirFS(publicDir), indexFallback))
+				e.Router.GET("/{path...}", staticWithCacheControl(os.DirFS(*publicDir), *indexFallback))
 			}
 			return e.Next()
 		},

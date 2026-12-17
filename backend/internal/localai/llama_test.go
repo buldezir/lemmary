@@ -3,6 +3,7 @@ package localai
 import (
 	"context"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -63,7 +64,10 @@ func TestFakeLlamaServer(t *testing.T) {
 			port = os.Args[i+1]
 		}
 	}
-	_ = http.ListenAndServe(net.JoinHostPort("127.0.0.1", port), http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	_ = http.ListenAndServe(net.JoinHostPort("127.0.0.1", port), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/slow" {
+			time.Sleep(1200 * time.Millisecond)
+		}
 		_, _ = w.Write([]byte(`{"status":"ok"}`))
 	}))
 	os.Exit(0)
@@ -98,6 +102,104 @@ func TestSupervisorStartsLazilyAndRestartsAfterACrash(t *testing.T) {
 	m.StopEmbeddings()
 	if s.cmd != nil || healthy(context.Background(), addr) {
 		t.Fatal("still running after StopEmbeddings")
+	}
+}
+
+// Idle, llama-server gives its memory back; in use, it is never stopped, and
+// the next request after a stop starts it again.
+func TestSupervisorStopsWhenIdleAndStartsAgainOnUse(t *testing.T) {
+	m := fakeLlama(t, "serve")
+	m.idle = time.Second
+	s := m.embedder()
+	running := func() *os.Process {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.cmd == nil {
+			return nil
+		}
+		return s.cmd.Process
+	}
+
+	first, err := s.address(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid := running().Pid
+	for range 12 {
+		time.Sleep(100 * time.Millisecond)
+		if _, err := s.address(context.Background()); err != nil || running() == nil || running().Pid != pid {
+			t.Fatalf("stopped or replaced while in use: %v", err)
+		}
+	}
+
+	for deadline := time.Now().Add(10 * time.Second); running() != nil; time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("still running after being idle")
+		}
+	}
+	if healthy(context.Background(), first) {
+		t.Fatal("the idle server still answers")
+	}
+
+	addr, err := s.address(context.Background())
+	if err != nil || running() == nil || running().Pid == pid || !healthy(context.Background(), addr) {
+		t.Fatalf("not started again on use: %v", err)
+	}
+}
+
+// A request that takes longer than the idle time is still being answered: the
+// idle time runs from its end.
+func TestSupervisorLeavesARequestInFlightAlone(t *testing.T) {
+	m := fakeLlama(t, "serve")
+	m.idle = 300 * time.Millisecond
+	s := m.embedder()
+	client := &http.Client{Transport: llamaTransport{m}}
+
+	resp, err := client.Get("http://llama-server/slow")
+	if err != nil {
+		t.Fatalf("stopped while answering: %v", err)
+	}
+	body, err := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if err != nil || !strings.Contains(string(body), "ok") {
+		t.Fatalf("body = %q, %v", body, err)
+	}
+
+	stopped := func() bool {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.cmd == nil
+	}
+	if stopped() {
+		t.Fatal("stopped the moment the request ended, not an idle time after it")
+	}
+	for deadline := time.Now().Add(5 * time.Second); !stopped(); time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("still running after being idle")
+		}
+	}
+}
+
+// A server that crashed is reaped, so its pid may already name something else.
+func TestSupervisorSignalsNothingOnceTheServerHasExited(t *testing.T) {
+	m := fakeLlama(t, "serve")
+	s := m.embedder()
+	if _, err := s.address(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	_ = syscall.Kill(s.cmd.Process.Pid, syscall.SIGKILL)
+	<-s.exited
+
+	var signalled []int
+	kill := killGroup
+	killGroup = func(pid int) error {
+		signalled = append(signalled, pid)
+		return nil
+	}
+	t.Cleanup(func() { killGroup = kill })
+	m.StopEmbeddings()
+	if len(signalled) != 0 || s.cmd != nil {
+		t.Fatalf("signalled %v, cmd = %v", signalled, s.cmd)
 	}
 }
 

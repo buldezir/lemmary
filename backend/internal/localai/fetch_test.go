@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func sum(b []byte) string {
@@ -78,6 +79,7 @@ func TestInstallUnpacksAndVerifies(t *testing.T) {
 		tar.Header{Name: "pkg-1/libx.so.1", Typeflag: tar.TypeReg, Mode: 0o644},
 		tar.Header{Name: "pkg-1/libx.so", Typeflag: tar.TypeSymlink, Linkname: "libx.so.1"},
 		tar.Header{Name: "pkg-1/other-tool", Typeflag: tar.TypeReg, Mode: 0o755},
+		tar.Header{Name: "pkg-1/libx.so.1.dSYM/Contents/DWARF/libx", Typeflag: tar.TypeReg, Mode: 0o644},
 	)
 	weights := []byte("weights")
 	m, _ := serveAssets(t, map[string][]byte{"pkg.tar.gz": archive, "w.bin": weights}, Asset{
@@ -103,6 +105,9 @@ func TestInstallUnpacksAndVerifies(t *testing.T) {
 	}
 	if _, err := os.Stat(m.path("bin/a/other-tool")); !os.IsNotExist(err) {
 		t.Error("other-tool was unpacked although Keep leaves it out")
+	}
+	if _, err := os.Stat(m.path("bin/a/libx.so.1.dSYM")); !os.IsNotExist(err) {
+		t.Error("a directory named like a kept file was unpacked")
 	}
 	if fi, err := os.Stat(m.path("bin/a/tool")); err != nil || fi.Mode()&0o100 == 0 {
 		t.Errorf("tool is not executable: %v", err)
@@ -200,10 +205,11 @@ func TestManifestIsConsistent(t *testing.T) {
 	if !strings.Contains(terms.URL, "/v"+ocriaVersion+"/") || !strings.HasPrefix(ocriaBase, "https://huggingface.co/llamaindex/OCRia-nano/resolve/v"+ocriaVersion+"/") {
 		t.Fatal("the licence shown is not the one of the ocria-nano version lit installs")
 	}
-	for _, arch := range []string{"amd64", "arm64"} {
+	for _, arch := range []string{"linux/amd64", "linux/arm64", "darwin/arm64"} {
+		goos, goarch, _ := strings.Cut(arch, "/")
 		seen := map[string]bool{}
 		var licensed int
-		for _, a := range assetsFor(arch) {
+		for _, a := range assetsFor(goos, goarch) {
 			for _, f := range a.Files {
 				base := path.Base(f.URL)
 				if seen[base] {
@@ -237,6 +243,25 @@ func TestManifestIsConsistent(t *testing.T) {
 	}
 }
 
+// An install's marker holds its asset's fingerprint, so one that changes
+// without a new llama.cpp build makes every upgraded instance download
+// llama-server again, and leaves an air-gapped one without embeddings.
+func TestLinuxLlamaFingerprintOutlivesAnUpgrade(t *testing.T) {
+	if llamaBuild != "b11936" {
+		t.Fatal("a new llama.cpp build reinstalls anyway: pin its fingerprints here")
+	}
+	for arch, want := range map[string]string{
+		"amd64": "ffca8828c8434df9d23f75fe4ab0f3cbc38b59f06a2262b033c4939b59e62d5c",
+		"arm64": "1e104295f3b6bb5bdedd6a599dd28fd174099fa6bddc5f32cfc29a28e0f674ac",
+	} {
+		for _, a := range assetsFor("linux", arch) {
+			if a.ID == "llama" && a.fingerprint() != want {
+				t.Errorf("linux/%s: fingerprint %s, released as %s", arch, a.fingerprint(), want)
+			}
+		}
+	}
+}
+
 // Outside the image /app/local_ai does not exist, and creating it fails for
 // anyone but root: the default is then local_ai beside a `go run` checkout's
 // pb_data. A relative directory is made absolute, since llama-server and lit
@@ -254,6 +279,13 @@ func TestFromEnvDefaultsOutsideTheImage(t *testing.T) {
 	t.Setenv(EnvDir, "data/ai")
 	if got := FromEnv().dir; got != filepath.Join(cwd, "data", "ai") {
 		t.Fatalf("dir = %q, want it made absolute", got)
+	}
+	if got := FromEnv().idle; got != 0 {
+		t.Fatalf("idle = %s unset, want llama-server kept running", got)
+	}
+	t.Setenv(EnvIdle, "5")
+	if got := FromEnv().idle; got != 5*time.Minute {
+		t.Fatalf("idle = %s, want 5m", got)
 	}
 }
 

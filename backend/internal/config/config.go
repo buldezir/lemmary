@@ -168,6 +168,16 @@ func UpdateCheckEnabledFromEnv() bool {
 	return getEnvBool(EnvUpdateCheck, true)
 }
 
+// EnvAuthHandoff lets the SPA adopt a session handed over in a link
+// (#auth=<token>), as Lemmary for Mac opens the browser signed in. Off when
+// unset, and whenever the instance has a second account: its owner could send
+// a link that signs you into theirs.
+const EnvAuthHandoff = "AUTH_HANDOFF_ENABLED"
+
+func AuthHandoffFromEnv() bool {
+	return getEnvBool(EnvAuthHandoff, false)
+}
+
 const (
 	EnvFeedback        = "FEEDBACK_ENABLED"
 	EnvFeedbackURL     = "FEEDBACK_URL"

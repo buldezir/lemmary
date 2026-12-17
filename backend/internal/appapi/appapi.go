@@ -50,6 +50,7 @@ func Register(
 	// Empty when FEEDBACK_ENABLED is off.
 	feedbackURL string,
 ) {
+	authHandoff := config.AuthHandoffFromEnv()
 	RegisterAppName(app)
 	registerRecordHooks(app)
 	app.OnServe().Bind(&hook.Handler[*core.ServeEvent]{
@@ -59,7 +60,7 @@ func Register(
 			e.Router.BindFunc(refuseWritesWhenReadOnly(rt))
 
 			g := e.Router.Group("/api/app")
-			g.GET("/meta", handleGetMeta(app, rt, ingestDirEnabled, imapScanner != nil, feedbackURL != ""))
+			g.GET("/meta", handleGetMeta(app, rt, ingestDirEnabled, imapScanner != nil, feedbackURL != "", authHandoff))
 			registerFeedbackRoute(g, app, rt, feedbackURL)
 			g.GET("/me", handleGetMe(app))
 			g.GET("/update", bindAdmin(func(e *core.RequestEvent) error {

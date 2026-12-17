@@ -11,6 +11,7 @@ Setup and operation guides for Lemmary.
 - [Deep Research](/deep_research) — ask the archive a question and get a cited answer, and what a broad one costs
 - [Lemmary vs Paperless-ngx vs Papra](/comparison) — compare focus, OCR, AI, sharing, automation, encryption, and licensing
 - [Self-hosting with Docker](/self_hosting) — the image, volumes, proxies, backups, upgrades
+- [Lemmary for Mac](/macos) — a menu bar app for Apple silicon, without Docker
 - [Guided AI provider setup](/guided_ai_setup) — a free Mistral key for OCR and embeddings, Opencode Go for the language model
 - [Configuration Guide](/setup) — environment variables, first launch, features, and troubleshooting
 - [Development environment](/development) — host prerequisites, FAISS, and running from source

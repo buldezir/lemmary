@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -45,7 +46,7 @@ func TestLitCommandArgvAndEnv(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(ocria.Env, "ORT_DYLIB_PATH="+m.path("models/ocria-nano/runtime/libonnxruntime.so.1.31.1")) {
+	if !slices.Contains(ocria.Env, "ORT_DYLIB_PATH="+m.path("models/ocria-nano/runtime/"+ortLib(runtime.GOOS))) {
 		t.Fatalf("ocria-nano env lacks ONNX Runtime: %v", ocria.Env)
 	}
 	if slices.Contains(ocria.Args, "--tessdata-path") || !slices.Contains(ocria.Args, "ocria-nano") {

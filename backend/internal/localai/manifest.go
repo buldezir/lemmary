@@ -98,19 +98,39 @@ var Models = []Model{
 	{Job: JobOCR, ID: ModelOCRiaNano, Assets: []string{"lit", "ocria"}},
 }
 
-// Assets is the download table for this architecture. Version bumps edit only
+// Assets is the download table for this platform. Version bumps edit only
 // assetsFor; a var so a test can serve fakes instead.
-var Assets = assetsFor(runtime.GOARCH)
+var Assets = assetsFor(runtime.GOOS, runtime.GOARCH)
 
 // llamaKeep is llama-server and what it loads, out of a tarball that also
 // carries every other llama.cpp tool. libggml covers the CPU backends it picks
-// from at run time.
-var llamaKeep = []string{
-	"llama-server", "libllama-server-impl.so", "libllama-common.so", "libllama.so",
-	"libmtmd.so", "libggml", "LICENSE",
+// from at run time, and Metal on a Mac. The list is part of an asset's
+// fingerprint: editing an entry makes every install of that platform download
+// llama-server again.
+func llamaKeep(goos string) []string {
+	if goos == "darwin" {
+		return []string{
+			"llama-server", "libllama-server-impl.", "libllama-common.", "libllama.",
+			"libmtmd.", "libggml", "LICENSE",
+		}
+	}
+	return []string{
+		"llama-server", "libllama-server-impl.so", "libllama-common.so", "libllama.so",
+		"libmtmd.so", "libggml", "LICENSE",
+	}
 }
 
-func assetsFor(arch string) []Asset {
+// ortLib is the ONNX Runtime library lit loads, as its release names it.
+func ortLib(goos string) string {
+	if goos == "darwin" {
+		return "libonnxruntime." + ortVersion + ".dylib"
+	}
+	return "libonnxruntime.so." + ortVersion
+}
+
+// assetsFor knows Linux on amd64 and arm64, and macOS on Apple silicon, the
+// only Mac the macOS app is built for.
+func assetsFor(goos, arch string) []Asset {
 	llama := File{Size: 22507813, SHA256: "0f282ebb74d49b7ae5f7abec15ec974f9062d29796cc6088d4325bac8232cf92",
 		URL: "https://github.com/ggml-org/llama.cpp/releases/download/" + llamaBuild + "/llama-" + llamaBuild + "-bin-ubuntu-x64.tar.gz"}
 	lit := File{Size: 12953202, SHA256: "1e44e0bc7ac2d48dac786b5dda45a61cfce4918bcbb5fed1728dcd733ec6872c",
@@ -130,9 +150,19 @@ func assetsFor(arch string) []Asset {
 		// The uint8 recognisers are only loaded on x86-64.
 		u8 = false
 	}
-	llama.Strip, llama.Keep = "llama-"+llamaBuild+"/", llamaKeep
+	if goos == "darwin" {
+		llama = File{Size: 16331814, SHA256: "21f835a2af2aa06345f10e3d8f054c1d94a6e7932401d9752e512b6a9133e845",
+			URL: "https://github.com/ggml-org/llama.cpp/releases/download/" + llamaBuild + "/llama-" + llamaBuild + "-bin-macos-arm64.tar.gz"}
+		lit = File{Size: 11312916, SHA256: "c2f395feb20130b645464f5760c654c7d8b4f1b9e51240eb47479d5b6aaab862",
+			URL: "https://github.com/buldezir/lemmary/releases/download/runtime-lit-v" + litVersion + "/lit-" + litVersion + "-darwin-arm64.tar.gz"}
+		ort = File{Size: 36936435, SHA256: "2e1344a1926ee50eb25b38153cb6992c3567515aef0e677a1a520a1798896d6f",
+			URL:   "https://github.com/microsoft/onnxruntime/releases/download/v" + ortVersion + "/onnxruntime-osx-arm64-" + ortVersion + ".tgz",
+			Strip: "onnxruntime-osx-arm64-" + ortVersion + "/lib/"}
+		u8 = false
+	}
+	llama.Strip, llama.Keep = "llama-"+llamaBuild+"/", llamaKeep(goos)
 	lit.Strip = "lit-" + litVersion + "/"
-	ort.Keep, ort.Into = []string{"libonnxruntime.so." + ortVersion}, "runtime"
+	ort.Keep, ort.Into = []string{ortLib(goos)}, "runtime"
 
 	tessdata := func(lang string, size int64, sha string) File {
 		return File{Path: lang + ".traineddata", Size: size, SHA256: sha,

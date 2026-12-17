@@ -51,6 +51,9 @@ type supervisor struct {
 	starting  *startAttempt
 	failures  int
 	nextStart time.Time
+	inflight  int
+	lastUsed  time.Time
+	idleTimer *time.Timer
 }
 
 type startAttempt struct {
@@ -80,13 +83,48 @@ func (m *Manager) EmbeddingsClient(timeout time.Duration) option.RequestOption {
 type llamaTransport struct{ m *Manager }
 
 func (t llamaTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	addr, err := t.m.embedder().address(req.Context())
+	s := t.m.embedder()
+	done := s.begin()
+	addr, err := s.address(req.Context())
 	if err != nil {
+		done()
 		return nil, err
 	}
 	out := req.Clone(req.Context())
 	out.URL.Scheme, out.URL.Host, out.Host = "http", addr, addr
-	return http.DefaultTransport.RoundTrip(out)
+	resp, err := http.DefaultTransport.RoundTrip(out)
+	if err != nil {
+		done()
+		return nil, err
+	}
+	resp.Body = &countedBody{ReadCloser: resp.Body, done: done}
+	return resp, nil
+}
+
+// countedBody ends its request's count when the caller has finished with the
+// response, which is when llama-server has finished with the request.
+type countedBody struct {
+	io.ReadCloser
+	done func()
+}
+
+func (b *countedBody) Close() error {
+	defer b.done()
+	return b.ReadCloser.Close()
+}
+
+// begin counts a request in, which keeps the idle stop off llama-server until
+// the returned func counts it out; idle time runs from then.
+func (s *supervisor) begin() func() {
+	s.mu.Lock()
+	s.inflight++
+	s.mu.Unlock()
+	return sync.OnceFunc(func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.inflight--
+		s.touchLocked()
+	})
 }
 
 // WarmEmbeddings starts llama-server ahead of the first document, when
@@ -142,6 +180,7 @@ func (s *supervisor) attempt() (string, *startAttempt, error) {
 			s.logger.Warn("llama-server exited; restarting it")
 			s.cmd = nil
 		default:
+			s.touchLocked()
 			return s.addr, nil, nil
 		}
 	}
@@ -164,6 +203,7 @@ func (s *supervisor) run(a *startAttempt) {
 	case err == nil:
 		s.failures = 0
 		a.addr = s.addr
+		s.touchLocked()
 	default:
 		if cmd != nil {
 			s.stopLocked()
@@ -241,15 +281,58 @@ func (m *Manager) llamaCommand(port int) *exec.Cmd {
 	return cmd
 }
 
+// touchLocked records a use under the same lock that hands the address out, so
+// an idle stop cannot fall between a caller getting the address and using it.
+func (s *supervisor) touchLocked() {
+	if s.m.idle <= 0 {
+		return
+	}
+	s.lastUsed = time.Now()
+	if s.idleTimer == nil {
+		s.idleTimer = time.AfterFunc(s.m.idle, s.stopIfIdle)
+	}
+}
+
+// stopIfIdle gives llama-server's memory back once nothing has asked for it for
+// m.idle; the next request starts it again.
+func (s *supervisor) stopIfIdle() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.cmd == nil || s.starting != nil {
+		s.idleTimer = nil
+		return
+	}
+	left := s.m.idle - time.Since(s.lastUsed)
+	if s.inflight > 0 {
+		left = s.m.idle
+	}
+	if left > 0 {
+		s.idleTimer.Reset(left)
+		return
+	}
+	s.logger.Info("stopping idle llama-server", "idle", s.m.idle)
+	s.stopLocked()
+	s.idleTimer = nil
+}
+
 func (s *supervisor) stopLocked() {
 	if s.cmd == nil {
 		return
 	}
-	// The whole group: llama-server is the leader, and nothing it starts
-	// should outlive it.
-	_ = syscall.Kill(-s.cmd.Process.Pid, syscall.SIGKILL)
-	<-s.exited
+	select {
+	case <-s.exited:
+		// Reaped already: by now its pid may be another process's.
+	default:
+		_ = killGroup(s.cmd.Process.Pid)
+		<-s.exited
+	}
 	s.cmd = nil
+}
+
+// killGroup ends the whole group: llama-server is the leader, and nothing it
+// starts should outlive it. A var so a test can see what is signalled.
+var killGroup = func(pid int) error {
+	return syscall.Kill(-pid, syscall.SIGKILL)
 }
 
 func (s *supervisor) log(r io.Reader) {

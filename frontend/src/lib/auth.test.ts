@@ -11,7 +11,7 @@ vi.mock('./pb', () => ({
   pb: {
     collection: (name: string) => ({
       authWithPassword: (email: string, password: string) => signIn(name, email, password),
-      authRefresh: () => refresh(name),
+      authRefresh: (options?: unknown) => refresh(name, options),
       update: (id: string, body: unknown) => update(name, id, body),
     }),
     authStore: {
@@ -84,25 +84,26 @@ describe('adoptAuthHandoff', () => {
     clear.mockReset()
   })
 
-  it('signs a demo in with the handed-over session', async () => {
+  it('signs a demo in with the handed-over session, which the SDK keeps once the server takes it', async () => {
     refresh.mockResolvedValue({})
 
     await adoptAuthHandoff(true, 'token')
 
-    expect(save).toHaveBeenCalledWith('token')
-    expect(refresh).toHaveBeenCalledWith('users')
+    expect(refresh).toHaveBeenCalledWith('users', { headers: { Authorization: 'token' } })
+    expect(save).not.toHaveBeenCalled()
     expect(clear).not.toHaveBeenCalled()
   })
 
-  it('drops a session the server does not accept', async () => {
+  it('keeps the session there was when the server does not accept the handed-over one', async () => {
     refresh.mockRejectedValue(rejection(401))
 
     await adoptAuthHandoff(true, 'stale')
 
-    expect(clear).toHaveBeenCalled()
+    expect(save).not.toHaveBeenCalled()
+    expect(clear).not.toHaveBeenCalled()
   })
 
-  it('ignores a handover on anything but a demo', async () => {
+  it('ignores a handover where the instance does not allow one', async () => {
     await adoptAuthHandoff(false, 'token')
 
     expect(save).not.toHaveBeenCalled()

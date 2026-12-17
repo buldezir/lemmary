@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"runtime"
 	"strconv"
 	"syscall"
 	"time"
@@ -36,7 +37,7 @@ func (m *Manager) LitCommand(ctx context.Context, model, file string) (*exec.Cmd
 		args = append(args, "--ocr-language", "eng+deu+rus", "--tessdata-path", m.path(tessdata.Dir))
 	case ModelOCRiaNano:
 		ocria, _ := findAsset("ocria")
-		env = append(env, "ORT_DYLIB_PATH="+m.path(ocria.Dir, "runtime", "libonnxruntime.so."+ortVersion))
+		env = append(env, "ORT_DYLIB_PATH="+m.path(ocria.Dir, "runtime", ortLib(runtime.GOOS)))
 	}
 	cmd := exec.CommandContext(ctx, m.path(lit.Dir, "lit"), args...)
 	cmd.Env = env

@@ -1,0 +1,354 @@
+# Builds Lemmary.app, the menu bar app for macOS (macos/), signed with
+# Developer ID and notarized, in the two lines the images come in, each with a
+# Sparkle feed of its own so that neither is ever offered the other's updates:
+#
+# - A `v*` tag's build is added to that tag's release. The releases' feed,
+#   which the app's SUFeedURL reads, is one file in the `macos-appcast`
+#   release: it moves to a new version only once that version's zip is there
+#   to download, and never to a pre-release such as v2026.12.14-rc.1.
+# - A push to main replaces the build in the `macos-main` pre-release, as it
+#   replaces the `latest` image, and that release's feed with it. A build of
+#   main reads that feed (Channel.feedURL in the app).
+#
+# Pull requests that touch the app, or the Engine downloads it relies on, build
+# an ad hoc signed copy and check that its server starts; a manual run signs as
+# a push does and publishes nothing.
+name: macOS app
+
+on:
+  # The paths docker.yml leaves out: what changes neither the server nor the
+  # web app is no new build of main.
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths-ignore:
+      - "**/*.md"
+      - "!docs/**"
+      - "LICENSE"
+      - ".gitignore"
+      - ".env.example"
+      - "docker-compose.yml"
+      - "**/testdata/**"
+      - "**/*_test.go"
+  pull_request:
+    paths:
+      - "macos/**"
+      - "backend/internal/localai/**"
+      - "backend/main.go"
+      - "backend/internal/appwire/wire.go"
+      - "scripts/faiss-build.sh"
+      - "scripts/pdfium-fetch.sh"
+      - ".github/workflows/macos.yml"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version for the app, such as 2026.12.14, to try its updates (a tag sets its own)
+        required: false
+      bundle_id:
+        description: Bundle ID, such as eu.buldezir.lemmary.updatetest, so that a test build keeps apart from the installed one
+        required: false
+
+permissions:
+  contents: read
+
+# As docker.yml: what a push builds is published, so only a pull request's
+# superseded build is cancelled.
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  app:
+    name: Lemmary for macOS
+    # Apple silicon, which the app is built for. GitHub's own machine, so a
+    # fork's pull request may build here; it gets no secrets, and signs ad hoc.
+    # The image's macOS is also the oldest the app runs on (see build.sh).
+    runs-on: macos-26
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: macos
+    env:
+      APP: .build/release-app/Lemmary.app
+      ASSET: Lemmary-macOS-arm64.zip
+      APPCAST: Lemmary-macOS-appcast.xml # the app's SUFeedURL
+      # A pull request's build is not for anyone to install: no Developer ID,
+      # no notarization, no feed.
+      DISTRIBUTE: ${{ github.event_name != 'pull_request' }}
+      # A push publishes what it builds, so it fails without the secrets.
+      PUBLISH: ${{ github.event_name == 'push' }}
+      MAIN: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+
+    steps:
+      # All of main: its builds are numbered by its commits.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: frontend/package.json
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Toolchain
+        run: |
+          brew install cmake ninja libomp
+          swift --version
+          xcodebuild -version
+
+      # FAISS takes most of the build; it changes only with its pin, which
+      # lives in the script.
+      - uses: actions/cache@v5
+        with:
+          path: ~/.local/faiss
+          key: faiss-macos-arm64-${{ hashFiles('scripts/faiss-build.sh') }}
+
+      - name: Import the signing certificate
+        if: env.DISTRIBUTE == 'true'
+        env:
+          CERTIFICATE_BASE64: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: |
+          if [ -z "$CERTIFICATE_BASE64" ]; then
+            if [ "$PUBLISH" = true ]; then
+              echo "::error::MACOS_CERTIFICATE_P12_BASE64 isn't set; see macos/README.md"; exit 1
+            fi
+            exit 0
+          fi
+          keychain=$RUNNER_TEMP/signing.keychain-db
+          password=$(uuidgen)
+          # The last step puts the search list back as it is now.
+          security list-keychains -d user | tr -d '"' > "$RUNNER_TEMP/keychains"
+          echo "SIGNING_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+          echo "$CERTIFICATE_BASE64" | base64 -d > "$RUNNER_TEMP/certificate.p12"
+          curl -fsSL -o "$RUNNER_TEMP/DeveloperIDG2CA.cer" https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security import "$RUNNER_TEMP/DeveloperIDG2CA.cer" -k "$keychain"
+          rm "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" $(cat "$RUNNER_TEMP/keychains")
+          security find-identity -v -p codesigning "$keychain"
+
+      - name: Test
+        timeout-minutes: 15
+        run: swift test --no-parallel
+
+      - name: Build
+        timeout-minutes: 60
+        run: |
+          # Tags set the app's version, and a build number for Sparkle that
+          # only grows: 2026.12.14 → 2026121499. A build of main is named by
+          # its commit, as its image is tagged, and numbered by how many
+          # commits main has. The two never meet in one feed.
+          v=$INPUT_VERSION
+          if [[ $GITHUB_REF == refs/tags/v* ]]; then v=${GITHUB_REF_NAME#v}; fi
+          if [ "$MAIN" = true ]; then
+            VERSION=main-${GITHUB_SHA::7} BUILD=$(git rev-list --count HEAD)
+            export VERSION BUILD
+          elif [ -n "$v" ]; then
+            [[ $v =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)(-[A-Za-z]*\.?([0-9]+))?$ ]] || { echo "::error::Not a version: $v"; exit 1; }
+            m=("${BASH_REMATCH[@]}")
+            export VERSION=$v BUILD=$((m[1] * 1000000 + m[2] * 10000 + m[3] * 100 + ${m[5]:-99}))
+          fi
+          if [ -n "$INPUT_BUNDLE_ID" ]; then export BUNDLE_ID=$INPUT_BUNDLE_ID; fi
+          if [ -n "${SIGNING_KEYCHAIN:-}" ]; then export IDENTITY="Developer ID Application"; fi
+          ./Scripts/build.sh --release
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_BUNDLE_ID: ${{ inputs.bundle_id }}
+
+      # The bundled server, started as the app starts it, must find its
+      # libraries in Frameworks and serve the web app.
+      - name: Smoke test
+        run: |
+          server="$APP/Contents/MacOS/lemmary-server"
+          "$server" serve --http=127.0.0.1:18095 --dir="$RUNNER_TEMP/pb_data" \
+            --publicDir="$PWD/$APP/Contents/Resources/public" > "$RUNNER_TEMP/server.log" 2>&1 &
+          pid=$!
+          for _ in $(seq 60); do curl -sf http://127.0.0.1:18095/api/health > /dev/null && break; sleep 1; done
+          status=0
+          curl -sf http://127.0.0.1:18095/api/health || status=1
+          curl -sf http://127.0.0.1:18095/ | grep -q '<div id="root"' || { echo "::error::The web app isn't served"; status=1; }
+          kill "$pid"
+          [ $status = 0 ] || { cat "$RUNNER_TEMP/server.log"; exit 1; }
+
+      # ditto keeps the bundle's symlinks, its signature and its stapled ticket.
+      - name: Package
+        run: |
+          codesign --verify --deep --strict "$APP"
+          plutil -extract LSMinimumSystemVersion raw "$APP/Contents/Info.plist"
+          if [ -n "${SIGNING_KEYCHAIN:-}" ]; then
+            for exe in "$APP"/Contents/MacOS/* "$APP"/Contents/Frameworks/*; do codesign -dvv "$exe" 2>&1 | grep -E '^(Identifier|Authority|Timestamp)='; done
+            key=$RUNNER_TEMP/notary.p8
+            echo "$NOTARY_KEY_BASE64" | base64 -d > "$key"
+            notary=(--key "$key" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID")
+            ditto -c -k --keepParent "$APP" "$RUNNER_TEMP/notarize.zip"
+            id=
+            for attempt in 1 2 3; do
+              if xcrun notarytool submit "$RUNNER_TEMP/notarize.zip" "${notary[@]}" --output-format json > "$RUNNER_TEMP/notary.json" &&
+                id=$(plutil -extract id raw "$RUNNER_TEMP/notary.json"); then break; fi
+              cat "$RUNNER_TEMP/notary.json"; sleep 30
+            done
+            if [ -z "$id" ]; then echo "::error::Couldn't submit for notarization"; exit 1; fi
+            for attempt in 1 2 3 4 5; do
+              if xcrun notarytool wait "$id" "${notary[@]}" --timeout 1h --output-format json > "$RUNNER_TEMP/notary.json" &&
+                status=$(plutil -extract status raw "$RUNNER_TEMP/notary.json"); then break; fi
+              cat "$RUNNER_TEMP/notary.json"; status=; sleep 30
+            done
+            xcrun notarytool log "$id" "${notary[@]}" || true
+            if [ "$status" != Accepted ]; then echo "::error::Notarization: ${status:-no answer}"; exit 1; fi
+            xcrun stapler staple "$APP"
+            spctl --assess --type execute -vv "$APP"
+          fi
+          asset=$ASSET
+          download="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
+          page="https://github.com/$GITHUB_REPOSITORY/releases/tag/$GITHUB_REF_NAME"
+          if [ "$MAIN" = true ]; then
+            # Named by its commit: the zip and the feed are replaced one after
+            # the other, and a feed must not name a zip that changes under it.
+            asset=${ASSET%.zip}-${GITHUB_SHA::7}.zip
+            download="https://github.com/$GITHUB_REPOSITORY/releases/download/macos-main"
+            page="https://github.com/$GITHUB_REPOSITORY/commits/main"
+          fi
+          mkdir dist
+          ditto -c -k --keepParent "$APP" "dist/$asset"
+
+          if [ -z "$SPARKLE_PRIVATE_KEY" ]; then
+            if [ "$PUBLISH" = true ]; then echo "::error::SPARKLE_PRIVATE_KEY isn't set; see macos/README.md"; exit 1; fi
+          else
+            if [ "$MAIN" = true ]; then
+              { echo "The newest changes on main:"; echo; git log -15 --format='- %s'; } > "$RUNNER_TEMP/notes.md"
+            else
+              gh release view "$GITHUB_REF_NAME" --json body --jq .body 2>/dev/null | sed '/^## Downloads/,$d' > "$RUNNER_TEMP/notes.md" || true
+            fi
+            Scripts/appcast.sh "$APP" "dist/$asset" "$download/$asset" "$page" "$RUNNER_TEMP/notes.md" > "dist/$APPCAST"
+          fi
+        env:
+          NOTARY_KEY_BASE64: ${{ secrets.NOTARY_API_KEY_BASE64 }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_API_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_API_ISSUER_ID }}
+          SPARKLE_PRIVATE_KEY: ${{ env.DISTRIBUTE == 'true' && secrets.SPARKLE_PRIVATE_KEY || '' }}
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Remove the signing keychain
+        if: always() && env.SIGNING_KEYCHAIN != ''
+        run: |
+          security list-keychains -d user -s $(cat "$RUNNER_TEMP/keychains")
+          security delete-keychain "$SIGNING_KEYCHAIN" || true
+          rm -f "$RUNNER_TEMP/notary.p8" "$RUNNER_TEMP/keychains"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Lemmary-macOS-${{ github.sha }}
+          path: macos/dist/
+          if-no-files-found: error
+
+  # Never `latest`, and internal/updatecheck passes over it as it does over the
+  # runtime-* pre-releases: an instance must not announce it as an update.
+  rolling:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: app
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          pattern: Lemmary-macOS-*
+          merge-multiple: true
+      - name: Publish
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          FEED: macos-main # the tag in the app's Channel.feedURL
+        run: |
+          zip=$(ls Lemmary-macOS-arm64-*.zip)
+          build() { sed -n 's:.*<sparkle\:version>\([0-9]*\)</sparkle\:version>.*:\1:p' "$@"; }
+          new=$(build Lemmary-macOS-appcast.xml)
+          if gh release view "$FEED" > /dev/null 2>&1; then
+            old=$({ gh release download "$FEED" --pattern Lemmary-macOS-appcast.xml --output - 2> /dev/null || true; } | build)
+          else
+            gh release create "$FEED" --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "Lemmary for Mac: main" \
+              --notes "Lemmary for Mac built from the newest commit on main, replaced by every push, as the \`latest\` image is. It updates itself to each newer build of main. Not a Lemmary release."
+          fi
+          # Runs are not cancelled, so an older commit's may be the last to
+          # get here.
+          if [ "${old:-0}" -ge "$new" ]; then
+            echo "The feed already offers build $old; leaving it."
+            exit 0
+          fi
+          gh release upload "$FEED" "$zip" --clobber
+          # After its zip, so that an app that reads the feed finds it.
+          gh release upload "$FEED" Lemmary-macOS-appcast.xml --clobber
+          gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$FEED" -f sha="$GITHUB_SHA" -F force=true > /dev/null ||
+            echo "::warning::Couldn't move the $FEED tag to $GITHUB_SHA"
+          gh release view "$FEED" --json assets --jq '.assets[].name' | { grep '^Lemmary-macOS-arm64-.*\.zip$' || true; } |
+            { grep -vxF "$zip" || true; } | while read -r stale; do gh release delete-asset "$FEED" "$stale" --yes; done
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: app
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          pattern: Lemmary-macOS-*
+          merge-multiple: true
+      - name: Publish
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          FEED: macos-appcast # the tag in the app's SUFeedURL
+        run: |
+          sha256sum Lemmary-macOS-arm64.zip > Lemmary-macOS-SHA256SUMS
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            # A pre-release must not become the latest release.
+            if [[ $TAG == *-* ]]; then
+              gh release create "$TAG" --verify-tag --generate-notes --prerelease --latest=false
+            else
+              gh release create "$TAG" --verify-tag --generate-notes
+            fi
+          fi
+          gh release upload "$TAG" Lemmary-macOS-arm64.zip Lemmary-macOS-SHA256SUMS --clobber
+
+          # The feed is what every installed app updates from, so it moves
+          # last, when the zip it names is there, and never back: not to a
+          # pre-release, and not when an older tag is built again. The newest
+          # tag built again does replace it: the feed signs the zip's bytes,
+          # and that zip was replaced above.
+          if [[ $TAG == *-* ]]; then exit 0; fi
+          build() { sed -n 's:.*<sparkle\:version>\([0-9]*\)</sparkle\:version>.*:\1:p' "$@"; }
+          new=$(build Lemmary-macOS-appcast.xml)
+          if gh release view "$FEED" > /dev/null 2>&1; then
+            old=$({ gh release download "$FEED" --pattern Lemmary-macOS-appcast.xml --output - 2> /dev/null || true; } | build)
+          else
+            gh release create "$FEED" --target "$GITHUB_SHA" --prerelease --latest=false \
+              --title "Lemmary for Mac: update feed" \
+              --notes "The Sparkle feed Lemmary for Mac updates from, replaced by each release. Not a Lemmary release."
+          fi
+          if [ "${old:-0}" -gt "$new" ]; then
+            echo "The feed already offers build $old; leaving it."
+          else
+            gh release upload "$FEED" Lemmary-macOS-appcast.xml --clobber
+          fi

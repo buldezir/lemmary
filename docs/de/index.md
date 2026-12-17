@@ -11,6 +11,7 @@ Anleitungen zur Einrichtung und zum Betrieb von Lemmary.
 - [Deep Research](/de/deep_research) — dem Archiv eine Frage stellen und eine Antwort mit Quellenangaben erhalten, und was eine breit angelegte Frage kostet
 - [Lemmary vs Paperless-ngx vs Papra](/de/comparison) — Schwerpunkt, OCR, KI, Freigabe, Automatisierung, Verschlüsselung und Lizenzierung im Vergleich
 - [Self-Hosting mit Docker](/de/self_hosting) — das Image, Volumes, Proxys, Backups, Upgrades
+- [Lemmary für Mac](/de/macos) — eine Menüleisten-App für Apple Silicon, ohne Docker
 - [Geführte Einrichtung der KI-Anbieter](/de/guided_ai_setup) — ein kostenloser Mistral-Schlüssel für OCR und Embeddings, Opencode Go für das Sprachmodell
 - [Konfigurationsleitfaden](/de/setup) — Umgebungsvariablen, erster Start, Funktionen und Fehlerbehebung
 - [Entwicklungsumgebung](/de/development) — Voraussetzungen auf dem Host, FAISS und Ausführung aus dem Quellcode

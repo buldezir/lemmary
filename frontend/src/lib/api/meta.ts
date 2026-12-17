@@ -34,6 +34,8 @@ export type AppMeta = {
   ingestImap?: boolean
   /** Whether FEEDBACK_ENABLED leaves the Feedback dialog on. */
   feedback?: boolean
+  /** Whether AUTH_HANDOFF_ENABLED lets a link hand a session over, which it does while there is one account. */
+  authHandoff?: boolean
   /** When a hosted instance stops taking changes (ms since the epoch); absent for any other. */
   writableUntil?: number
   /** LEMMARY_VERSION and LEMMARY_REVISION baked into the image; empty for a local build. */
@@ -88,6 +90,7 @@ async function fetchAppMeta(): Promise<AppMeta> {
       ingest_dir?: boolean
       ingest_imap?: boolean
       feedback?: boolean
+      auth_handoff?: boolean
       result_language?: string
       writable_until?: string
       version?: string
@@ -109,6 +112,7 @@ async function fetchAppMeta(): Promise<AppMeta> {
       ingestDir: data.ingest_dir === true,
       ingestImap: data.ingest_imap === true,
       feedback: data.feedback === true,
+      authHandoff: data.auth_handoff === true,
       resultLanguage: typeof data.result_language === 'string' ? data.result_language : '',
       writableUntil: Number.isNaN(writableUntil) ? undefined : writableUntil,
       version: typeof data.version === 'string' ? data.version : '',

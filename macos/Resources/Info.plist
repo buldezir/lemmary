@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleExecutable</key>
+	<string>Lemmary</string>
+	<key>CFBundleIconFile</key>
+	<string>Lemmary</string>
+	<key>CFBundleIdentifier</key>
+	<string>eu.buldezir.lemmary</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>Lemmary</string>
+	<key>CFBundleDisplayName</key>
+	<string>Lemmary</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<!-- A local build. A release's version and build number come from its tag
+	     (.github/workflows/macos.yml); 0.1 is not one, so it never updates. -->
+	<key>CFBundleShortVersionString</key>
+	<string>0.1</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<!-- build.sh replaces it with the newest minimum of the binaries it bundles. -->
+	<key>LSMinimumSystemVersion</key>
+	<string>14.0</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSPrincipalClass</key>
+	<string>NSApplication</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.productivity</string>
+	<!-- A menu bar item and nothing else: no Dock tile, no menu bar of its own. -->
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSHumanReadableCopyright</key>
+	<string>(c) 2026 Alexander Arutyunov.</string>
+	<!-- The server finds network scanners over Bonjour (internal/escl). -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Lemmary looks for document scanners on your network, and other devices can open it when you allow them to.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_uscan._tcp</string>
+		<string>_uscans._tcp</string>
+	</array>
+	<!-- Sparkle (AppUpdater): the releases' feed, which Scripts/appcast.sh
+	     writes and .github/workflows/macos.yml moves to each release once its
+	     zip is up, and the key its updates are signed with. A build of main
+	     reads another feed (Channel.feedURL). -->
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUFeedURL</key>
+	<string>https://github.com/buldezir/lemmary/releases/download/macos-appcast/Lemmary-macOS-appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>VYIPJOHXCGJ7RKqvQ2BCBpxDEU6ZRt/w18dHbFHKOog=</string>
+</dict>
+</plist>

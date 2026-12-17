@@ -3,7 +3,8 @@
 # extension, npm a Node addon), so Lemmary builds one. The app downloads the
 # tarball on demand and checks it against the sha256 pinned in
 # backend/internal/localai/manifest.go; bumping LITEPARSE_VERSION means running
-# this workflow and updating that table.
+# this workflow and updating that table. A rerun for a version already released
+# adds only the tarballs it lacks: replacing one would break its pinned sha256.
 #
 # The release is a prerelease and never `latest`, and internal/updatecheck
 # ignores runtime-* tags: otherwise every instance would announce it as an
@@ -82,8 +83,61 @@ jobs:
           name: lit-${{ matrix.arch }}
           path: lit-*.tar.gz
 
+  # The macOS build for the Mac app (macos/), Apple silicon only, as the app is.
+  build-macos:
+    runs-on: macos-26
+    permissions:
+      contents: read
+    env:
+      XDG_CACHE_HOME: ${{ github.workspace }}/cache
+      # lit's oldest macOS. Its PDFium, prebuilt, needs 13; the app's own
+      # floor is higher than both.
+      MACOSX_DEPLOYMENT_TARGET: "12.0"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          repository: run-llama/liteparse
+          ref: crates-v${{ env.LITEPARSE_VERSION }}
+          path: liteparse
+
+      - name: Check the pinned commit
+        run: test "$(git -C liteparse rev-parse HEAD)" = "$LITEPARSE_COMMIT"
+
+      - name: Build
+        working-directory: liteparse
+        run: |
+          brew install cmake pkg-config gnu-tar
+          command -v cargo || { curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal; echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"; export PATH="$HOME/.cargo/bin:$PATH"; }
+          cargo build --release --locked -p liteparse --bin lit --features tesseract,ocria-nano
+
+      # Stripping lit, and the build script renaming PDFium's install name,
+      # both void their signatures, and Apple silicon runs no unsigned code:
+      # both are signed again, ad hoc.
+      - name: Package
+        run: |
+          set -eu
+          name="lit-$LITEPARSE_VERSION"
+          mkdir -p "$name/licenses"
+          cp liteparse/target/release/lit "$name/"
+          pdfium="$(find "$XDG_CACHE_HOME/pdfium-rs" -name libpdfium.dylib -path '*/lib/*' | head -n1)"
+          cp "$pdfium" "$name/"
+          cp liteparse/LICENSE "$name/licenses/LITEPARSE-LICENSE"
+          cp "$(dirname "$pdfium")/../LICENSE" "$name/licenses/PDFIUM-LICENSE"
+          cp -r "$(dirname "$pdfium")/../licenses" "$name/licenses/pdfium"
+          strip "$name/lit"
+          codesign --force --sign - "$name/lit" "$name/libpdfium.dylib"
+          "$name/lit" --version
+          gtar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
+            -czf "$name-darwin-arm64.tar.gz" "$name"
+          shasum -a 256 "$name-darwin-arm64.tar.gz"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lit-darwin-arm64
+          path: lit-*.tar.gz
+
   release:
-    needs: build
+    needs: [build, build-macos]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -99,14 +153,26 @@ jobs:
           TAG: runtime-lit-v${{ env.LITEPARSE_VERSION }}
         run: |
           set -eu
-          sha256sum lit-*.tar.gz > SHA256SUMS
-          cat SHA256SUMS
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" lit-*.tar.gz SHA256SUMS --clobber --repo "$GITHUB_REPOSITORY"
+            have=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+            for f in lit-*.tar.gz; do
+              if grep -qx "$f" <<<"$have"; then
+                echo "$f is already released; keeping that one"
+              else
+                gh release upload "$TAG" "$f" --repo "$GITHUB_REPOSITORY"
+              fi
+            done
+            rm lit-*.tar.gz
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern 'lit-*.tar.gz'
+            sha256sum lit-*.tar.gz > SHA256SUMS
+            cat SHA256SUMS
+            gh release upload "$TAG" SHA256SUMS --clobber --repo "$GITHUB_REPOSITORY"
           else
+            sha256sum lit-*.tar.gz > SHA256SUMS
+            cat SHA256SUMS
             gh release create "$TAG" lit-*.tar.gz SHA256SUMS \
               --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
               --prerelease --latest=false \
               --title "Runtime: LiteParse lit $LITEPARSE_VERSION" \
-              --notes "LiteParse \`lit\` $LITEPARSE_VERSION (run-llama/liteparse@$LITEPARSE_COMMIT), built with Tesseract and ocria-nano support, for the built-in Lemmary Engine provider. Not a Lemmary release."
+              --notes "LiteParse \`lit\` $LITEPARSE_VERSION (run-llama/liteparse@$LITEPARSE_COMMIT), built with Tesseract and ocria-nano support, for the built-in Lemmary Engine provider: Linux on amd64 and arm64, and macOS 13 or later on Apple silicon, each with lit's own pinned PDFium beside it. Not a Lemmary release."
           fi

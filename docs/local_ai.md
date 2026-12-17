@@ -91,7 +91,10 @@ Measured on four cores:
 
 - **Embeddings:** about 0.7 s for an average document, and about 0.4 GB of
   memory while `llama-server` runs. It runs only while embeddings are bound to
-  this provider.
+  this provider, and with `LOCAL_AI_IDLE_MINUTES` only while it is asked for:
+  the next search or document after an idle stretch waits for it to start
+  again, well under a second on a warm disk and a few seconds cold. OCR holds
+  memory only while it reads a document.
 - **OCR:** about 0.6 s a page with Tesseract and 1.2 s with OCRia-nano. On 23
   German invoices scanned at 200 dpi, Tesseract kept 78% of the words and
   OCRia-nano 99.8%.
@@ -100,6 +103,7 @@ Measured on four cores:
 | Variable | Default | |
 | --- | --- | --- |
 | `LOCAL_AI_THREADS` | the smaller of 4 and the number of cores | CPU threads for OCR and embeddings |
+| `LOCAL_AI_IDLE_MINUTES` | unset: never stops | Stop `llama-server` after this many minutes without a request, giving its memory back |
 | `LOCAL_AI_DIR` | `/app/local_ai` in the image, `local_ai` in the working directory elsewhere | Where the downloads go |
 | `LOCAL_AI_MIRROR_URL` | unset | Fetch every download from this origin instead |
 

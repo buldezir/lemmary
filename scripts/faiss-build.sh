@@ -25,6 +25,7 @@
 #
 # Requires: git, cmake (>= 3.24), ninja, a C++17 compiler and OpenBLAS headers.
 # On Debian/Ubuntu: apt install git cmake ninja-build g++ libopenblas-dev
+# On macOS: brew install cmake ninja libomp; the BLAS is the system's Accelerate.
 set -euo pipefail
 
 FAISS_REPO="https://github.com/blevesearch/faiss.git"
@@ -149,8 +150,9 @@ CMAKE_ARGS=(
     -DFAISS_OPT_LEVEL=generic
     # OpenBLAS both ways: BLA_VENDOR picks it over any other BLAS on the
     # machine, and MKL off stops cmake preferring an Intel library that the
-    # runtime image does not ship.
-    -DBLA_VENDOR=OpenBLAS
+    # runtime image does not ship. A Mac has Accelerate instead, which the
+    # Mac app can count on wherever it runs, unlike a Homebrew library.
+    -DBLA_VENDOR="$([[ "$OS" == "Darwin" ]] && echo Apple || echo OpenBLAS)"
     -DFAISS_ENABLE_MKL=OFF
 )
 
