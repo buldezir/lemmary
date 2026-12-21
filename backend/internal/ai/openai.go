@@ -47,6 +47,7 @@ func NewOpenAIClient(sdk, apiKey, model, baseURL, promptVer, resultLanguage stri
 		option.WithHTTPClient(&http.Client{Timeout: timeout}),
 		option.WithRequestTimeout(timeout),
 		option.WithMaxRetries(0),
+		option.WithMiddleware(envelopeErrorBody),
 	}
 	// Only OpenCode asks for the session header.
 	if sdk == aiprovider.SDKOpenCode {
@@ -98,8 +99,8 @@ func (c *OpenAIClient) Model() string {
 // the model does live on: JSON mode dropped if response_format is rejected,
 // reasoning_effort pinned to "none" if the model will not take tools alongside
 // it, temperature back to the API default. The reasoning_effort case prefers
-// the Responses API, which keeps both, and is remembered per model and
-// endpoint.
+// the Responses API, which keeps both. The last two are remembered per model
+// and endpoint, and the streamed path applies what was learned here.
 func (c *OpenAIClient) Complete(ctx context.Context, params openai.ChatCompletionNewParams, extra ...any) (resp *openai.ChatCompletion, err error) {
 	// One measurement per call the caller made, not per HTTP request: the
 	// endpoint discovery and the degradation retries below are all time it waited.
@@ -117,12 +118,9 @@ func (c *OpenAIClient) complete(ctx context.Context, params openai.ChatCompletio
 		}
 		return resp, err
 	}
+	omitRefusedTemperature(c.baseURL, &params)
 	if opencode.Endpoint(c.sdk, string(params.Model)) == opencode.EndpointResponses {
-		resp, err := CompleteViaResponses(ctx, c.client, c.logger, c.sdk, c.baseURL, params, extra...)
-		if err == nil {
-			logUsage(c.logger, string(params.Model), usageOf(resp), extra...)
-		}
-		return resp, err
+		return c.completeViaResponses(ctx, params, extra...)
 	}
 	return c.completeChat(ctx, params, extra...)
 }
@@ -205,6 +203,7 @@ func assistantTurn(msg openai.ChatCompletionMessage) openai.ChatCompletionMessag
 func (c *OpenAIClient) completeChat(ctx context.Context, params openai.ChatCompletionNewParams, extra ...any) (*openai.ChatCompletion, error) {
 	logger := c.logger
 	baseURL := c.baseURL
+	model := string(params.Model)
 	// The chatgpt SDK already speaks the Responses API from underneath, and its
 	// middleware is the only thing holding the Codex auth headers, so the
 	// degradation path below stays on the endpoint that middleware owns.
@@ -212,110 +211,87 @@ func (c *OpenAIClient) completeChat(ctx context.Context, params openai.ChatCompl
 
 	// A model already known to live on the Responses API never touches
 	// /chat/completions again.
-	if viaResponses && needsResponsesAPI(baseURL, string(params.Model)) {
-		resp, err := CompleteViaResponses(ctx, c.client, logger, c.sdk, baseURL, params, extra...)
-		if err == nil {
-			logUsage(logger, string(params.Model), usageOf(resp), extra...)
-		}
-		return resp, err
+	if viaResponses && needsResponsesAPI(baseURL, model) {
+		return c.completeViaResponses(ctx, params, extra...)
 	}
 	// A model that has already refused tools alongside its default
 	// reasoning_effort gets the working value up front. Only tool-carrying
 	// requests: pinning "none" on the rest would drop reasoning nothing asked us to.
-	if len(params.Tools) > 0 && needsNoReasoningEffort(baseURL, string(params.Model)) {
+	if len(params.Tools) > 0 && needsNoReasoningEffort(baseURL, model) {
 		params.ReasoningEffort = shared.ReasoningEffort(reasoningEffortNone)
 		extra = append(extra, "reasoning_effort", reasoningEffortNone)
 	}
-	aiprovider.LogRequest(
-		logger,
-		c.sdk,
-		http.MethodPost,
-		aiprovider.ChatCompletionsURL(baseURL),
-		string(params.Model),
-		extra...,
-	)
-	resp, err := c.client.Chat.Completions.New(ctx, params)
-	if err == nil {
-		logUsage(logger, string(params.Model), usageOf(resp), extra...)
-		return resp, nil
-	}
-	// JSON mode is a request, not a requirement: the callers that ask for it
-	// all parse leniently.
-	if params.ResponseFormat.OfJSONObject != nil && isUnsupportedResponseFormatError(err) {
-		logger.Warn("model rejected response_format; retrying without JSON mode",
-			"model", params.Model,
-			slog.Any("error", err),
-		)
-		params.ResponseFormat = openai.ChatCompletionNewParamsResponseFormatUnion{}
-		aiprovider.LogRequest(
-			logger,
-			c.sdk,
-			http.MethodPost,
-			aiprovider.ChatCompletionsURL(baseURL),
-			string(params.Model),
-			append(extra, "retry", "omit_response_format")...,
-		)
-		resp, err = c.client.Chat.Completions.New(ctx, params)
-		if err == nil {
-			logUsage(logger, string(params.Model), usageOf(resp), extra...)
-			return resp, nil
-		}
-	}
-	// Some gpt-5-family models default reasoning_effort server-side and then
-	// refuse the request because function tools are present. The two ways out
-	// are not equal: /responses keeps the tools and the reasoning, while
-	// reasoning_effort=none keeps the tools by turning the reasoning off.
-	if viaResponses && len(params.Tools) > 0 && isReasoningEffortToolConflictError(err) {
-		logger.Warn("model rejected reasoning_effort with function tools; retrying on the Responses API",
-			"model", params.Model,
-			slog.Any("error", err),
-		)
-		if viaResponses, respErr := CompleteViaResponses(ctx, c.client, logger, c.sdk, baseURL, params, extra...); respErr == nil {
-			rememberResponsesAPI(baseURL, string(params.Model))
-			logUsage(logger, string(params.Model), usageOf(viaResponses), extra...)
-			return viaResponses, nil
-		} else {
+	resp, err := c.sendChat(ctx, params, "", extra...)
+	var learned []func(baseURL, model string)
+	for err != nil {
+		var retry string
+		switch {
+		// JSON mode is a request, not a requirement: the callers that ask for it
+		// all parse leniently.
+		case params.ResponseFormat.OfJSONObject != nil && isUnsupportedResponseFormatError(err):
+			logger.Warn("model rejected response_format; retrying without JSON mode",
+				"model", params.Model,
+				slog.Any("error", err),
+			)
+			params.ResponseFormat = openai.ChatCompletionNewParamsResponseFormatUnion{}
+			retry = "omit_response_format"
+		// Some gpt-5-family models default reasoning_effort server-side and then
+		// refuse the request because function tools are present. The two ways out
+		// are not equal: /responses keeps the tools and the reasoning, while
+		// reasoning_effort=none keeps the tools by turning the reasoning off.
+		case viaResponses && len(params.Tools) > 0 && params.ReasoningEffort != reasoningEffortNone && isReasoningEffortToolConflictError(err):
+			logger.Warn("model rejected reasoning_effort with function tools; retrying on the Responses API",
+				"model", params.Model,
+				slog.Any("error", err),
+			)
+			moved, respErr := c.completeViaResponses(ctx, params, extra...)
+			if respErr == nil {
+				rememberResponsesAPI(baseURL, model)
+				rememberAll(learned, baseURL, model)
+				return moved, nil
+			}
 			logger.Warn("the Responses API could not serve it either; falling back to reasoning_effort=none",
 				"model", params.Model,
 				slog.Any("error", respErr),
 			)
+			params.ReasoningEffort = shared.ReasoningEffort(reasoningEffortNone)
+			learned = append(learned, rememberNoReasoningEffort)
+			retry = "reasoning_effort_none"
+		case params.Temperature.Valid() && isUnsupportedTemperatureError(err):
+			logger.Warn("model rejected temperature; retrying with API default",
+				"model", params.Model,
+				slog.Any("error", err),
+			)
+			params.Temperature = param.Opt[float64]{}
+			learned = append(learned, rememberNoTemperature)
+			retry = "omit_temperature"
+		default:
+			return nil, err
 		}
-		params.ReasoningEffort = shared.ReasoningEffort(reasoningEffortNone)
-		aiprovider.LogRequest(
-			logger,
-			c.sdk,
-			http.MethodPost,
-			aiprovider.ChatCompletionsURL(baseURL),
-			string(params.Model),
-			append(extra, "retry", "reasoning_effort_none")...,
-		)
-		resp, err = c.client.Chat.Completions.New(ctx, params)
-		if err == nil {
-			// Remembered only now that the value is known to work: a "none"
-			// the provider also refuses is not worth pinning.
-			rememberNoReasoningEffort(baseURL, string(params.Model))
-			logUsage(logger, string(params.Model), usageOf(resp), extra...)
-			return resp, nil
-		}
+		resp, err = c.sendChat(ctx, params, retry, extra...)
 	}
-	if params.Temperature.Valid() && isUnsupportedTemperatureError(err) {
-		logger.Warn("model rejected temperature; retrying with API default",
-			"model", params.Model,
-			slog.Any("error", err),
-		)
-		params.Temperature = param.Opt[float64]{}
-		aiprovider.LogRequest(
-			logger,
-			c.sdk,
-			http.MethodPost,
-			aiprovider.ChatCompletionsURL(baseURL),
-			string(params.Model),
-			append(extra, "retry", "omit_temperature")...,
-		)
-		resp, err = c.client.Chat.Completions.New(ctx, params)
-		if err == nil {
-			logUsage(logger, string(params.Model), usageOf(resp), extra...)
-		}
+	// Remembered only now that the request is known to work: a value the
+	// provider also refuses is not worth pinning.
+	rememberAll(learned, baseURL, model)
+	return resp, nil
+}
+
+func (c *OpenAIClient) sendChat(ctx context.Context, params openai.ChatCompletionNewParams, retry string, extra ...any) (*openai.ChatCompletion, error) {
+	logged := extra
+	if retry != "" {
+		logged = append(logged, "retry", retry)
+	}
+	aiprovider.LogRequest(
+		c.logger,
+		c.sdk,
+		http.MethodPost,
+		aiprovider.ChatCompletionsURL(c.baseURL),
+		string(params.Model),
+		logged...,
+	)
+	resp, err := c.client.Chat.Completions.New(ctx, params)
+	if err == nil {
+		logUsage(c.logger, string(params.Model), usageOf(resp), extra...)
 	}
 	return resp, err
 }
@@ -386,6 +362,7 @@ func (c *OpenAIClient) completeStreaming(
 		}
 		return text, usage, err
 	}
+	omitRefusedTemperature(c.baseURL, &params)
 	if opencode.Endpoint(c.sdk, string(params.Model)) == opencode.EndpointResponses {
 		return c.completeStreamingViaResponses(ctx, params, onDelta, extra...)
 	}

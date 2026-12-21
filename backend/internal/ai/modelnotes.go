@@ -36,6 +36,8 @@ var (
 	// Models this endpoint would not serve on /chat/completions with tools
 	// present, and that the Responses API served instead.
 	responsesAPINotes sync.Map
+
+	noTemperatureNotes sync.Map
 )
 
 func rememberNoReasoningEffort(baseURL, model string) { store(&noReasoningEffortNotes, baseURL, model) }
@@ -50,9 +52,20 @@ func messagesFieldRefused(baseURL, model, field string) bool {
 	return loaded(&messagesFieldNotes, baseURL, model+"\x00"+field)
 }
 
+func rememberNoTemperature(baseURL, model string) { store(&noTemperatureNotes, baseURL, model) }
+func needsNoTemperature(baseURL, model string) bool {
+	return loaded(&noTemperatureNotes, baseURL, model)
+}
+
 func rememberResponsesAPI(baseURL, model string) { store(&responsesAPINotes, baseURL, model) }
 func needsResponsesAPI(baseURL, model string) bool {
 	return loaded(&responsesAPINotes, baseURL, model)
+}
+
+func rememberAll(lessons []func(baseURL, model string), baseURL, model string) {
+	for _, remember := range lessons {
+		remember(baseURL, model)
+	}
 }
 
 func store(m *sync.Map, baseURL, model string) {
@@ -72,7 +85,7 @@ func loaded(m *sync.Map, baseURL, model string) bool {
 
 // resetModelNotes clears everything this process has learned. Tests only.
 func resetModelNotes() {
-	for _, m := range []*sync.Map{&noReasoningEffortNotes, &messagesFieldNotes, &responsesAPINotes} {
+	for _, m := range []*sync.Map{&noReasoningEffortNotes, &messagesFieldNotes, &responsesAPINotes, &noTemperatureNotes} {
 		m.Range(func(k, _ any) bool {
 			m.Delete(k)
 			return true

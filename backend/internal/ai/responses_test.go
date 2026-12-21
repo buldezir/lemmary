@@ -713,3 +713,59 @@ func TestTheChatGPTSDKDoesNotTranslateStreamsEither(t *testing.T) {
 		t.Fatalf("posted %d streams straight to /responses", posted)
 	}
 }
+
+func TestResponsesAPILearnsAndAppliesRefusedTemperature(t *testing.T) {
+	const model = "responses-refuses-temperature"
+	resetModelNotes()
+	t.Cleanup(resetModelNotes)
+	var mu sync.Mutex
+	var bodies []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		bodies = append(bodies, r.URL.Path+" "+string(raw))
+		mu.Unlock()
+		switch {
+		case !strings.HasSuffix(r.URL.Path, "/responses"):
+			w.WriteHeader(http.StatusInternalServerError)
+		case strings.Contains(string(raw), `"temperature"`):
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, `{"error":{"message":"Unsupported parameter: 'temperature' is not supported with this model.","type":"invalid_request_error","param":"temperature","code":"unsupported_parameter"}}`)
+		case strings.Contains(string(raw), `"stream":true`):
+			writeResponsesStream(w, "streamed answer")
+		default:
+			writeResponsesJSON(w, scriptedTurn{content: "ok"}, "")
+		}
+	}))
+	t.Cleanup(srv.Close)
+	rememberResponsesAPI(srv.URL, model)
+	client := NewOpenAIClient("openai", "test-key", model, srv.URL, "v1", "", 5*time.Second, slog.Default())
+
+	params := temperatureTestParams(model)
+	if _, err := client.Complete(context.Background(), params); err != nil {
+		t.Fatalf("Complete: %v", err)
+	}
+	if len(bodies) != 2 || !needsNoTemperature(srv.URL, model) {
+		t.Fatalf("requests = %d, remembered = %v, want the refusal and its retry", len(bodies), needsNoTemperature(srv.URL, model))
+	}
+	if _, err := client.Complete(context.Background(), params); err != nil {
+		t.Fatalf("second Complete: %v", err)
+	}
+	if text, _, err := client.completeStreaming(context.Background(), params, func(string) {}); err != nil || text != "streamed answer" {
+		t.Fatalf("completeStreaming = %q, %v", text, err)
+	}
+	if len(bodies) != 4 {
+		t.Fatalf("requests = %d, want 4: the learned refusal should not be asked again", len(bodies))
+	}
+	for _, body := range bodies {
+		if !strings.Contains(body, "/responses ") {
+			t.Fatalf("request left the Responses API: %s", body)
+		}
+	}
+	for _, body := range bodies[2:] {
+		if strings.Contains(body, `"temperature"`) {
+			t.Fatalf("request after the refusal still sent temperature: %s", body)
+		}
+	}
+}
