@@ -139,6 +139,7 @@ func NewEmbedder(sdk, apiKey, model, baseURL string, dims int, timeout time.Dura
 		// Retries are ours: only 429/5xx/network are worth repeating, and the
 		// backoff has to be long enough to outlast a rate-limit window.
 		option.WithMaxRetries(0),
+		option.WithMiddleware(envelopeErrorBody),
 	}
 	// Only OpenCode asks for the session header; see NewOpenAIClient.
 	if sdk == aiprovider.SDKOpenCode {

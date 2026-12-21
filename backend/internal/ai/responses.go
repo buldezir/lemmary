@@ -54,6 +54,25 @@ func CompleteViaResponses(
 	return chatCompletionFrom(resp), nil
 }
 
+func (c *OpenAIClient) completeViaResponses(ctx context.Context, params openai.ChatCompletionNewParams, extra ...any) (*openai.ChatCompletion, error) {
+	resp, err := CompleteViaResponses(ctx, c.client, c.logger, c.sdk, c.baseURL, params, extra...)
+	if params.Temperature.Valid() && isUnsupportedTemperatureError(err) {
+		c.logger.Warn("model rejected temperature; retrying with API default",
+			"model", params.Model,
+			slog.Any("error", err),
+		)
+		params.Temperature = param.Opt[float64]{}
+		resp, err = CompleteViaResponses(ctx, c.client, c.logger, c.sdk, c.baseURL, params, append(extra, "retry", "omit_temperature")...)
+		if err == nil {
+			rememberNoTemperature(c.baseURL, string(params.Model))
+		}
+	}
+	if err == nil {
+		logUsage(c.logger, string(params.Model), usageOf(resp), extra...)
+	}
+	return resp, err
+}
+
 // responseFailure turns a generation the provider gave up on into an error.
 // The Responses API reports that in the body with a 200, so left alone it would
 // reach the caller as an empty answer.

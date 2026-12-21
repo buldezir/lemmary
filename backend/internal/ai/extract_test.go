@@ -9,12 +9,14 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v3/shared"
 
 	"lemmary/backend/internal/models"
 )
@@ -50,13 +52,282 @@ func TestIsUnsupportedTemperatureError(t *testing.T) {
 		t.Fatal("unrelated error should not match")
 	}
 	apiErr := &openai.Error{
-		Param:   "temperature",
-		Message: "Unsupported value: 'temperature' does not support 0.1 with this model. Only the default (1) value is supported.",
-		Type:    "invalid_request_error",
-		Code:    "unsupported_value",
+		StatusCode: http.StatusBadRequest,
+		Param:      "temperature",
+		Message:    "Unsupported value: 'temperature' does not support 0.1 with this model. Only the default (1) value is supported.",
+		Type:       "invalid_request_error",
+		Code:       "unsupported_value",
 	}
 	if !isUnsupportedTemperatureError(apiErr) {
 		t.Fatal("openai temperature error should match")
+	}
+	mistralErr := &openai.Error{
+		StatusCode: http.StatusBadRequest,
+		Message:    "temperature is controlled by reasoning_effort for this model; omit it or use 1.0.",
+		Type:       "invalid_request_invalid_args",
+		Code:       "3051",
+	}
+	if !isUnsupportedTemperatureError(mistralErr) {
+		t.Fatal("mistral temperature error should match")
+	}
+	validationErr := &openai.Error{
+		StatusCode: http.StatusUnprocessableEntity,
+		Message:    "body.temperature: Extra inputs are not permitted",
+	}
+	if !isUnsupportedTemperatureError(validationErr) {
+		t.Fatal("a 422 naming temperature should match")
+	}
+	for _, status := range []int{http.StatusTooManyRequests, http.StatusInternalServerError, http.StatusBadGateway} {
+		echoed := &openai.Error{
+			StatusCode: status,
+			Param:      "temperature",
+			Message:    `upstream failed for request {"temperature":0.1}`,
+		}
+		if isUnsupportedTemperatureError(echoed) {
+			t.Fatalf("a %d that mentions temperature is not a refusal", status)
+		}
+	}
+}
+
+const mistralValidationRefusal = `{"object":"error","message":{"detail":[{"type":"extra_forbidden","loc":["body","temperature"],"msg":"Extra inputs are not permitted","input":0.1}]},"type":"invalid_request_error","param":null,"code":null}`
+
+// mistralParamRefusal is what the live API answers an out-of-range temperature
+// with: a 422 whose message is a string and whose param names the field.
+const mistralParamRefusal = `{"object":"error","message":"temperature: Input should be less than or equal to 1.5","type":"invalid_request_invalid_args","param":"temperature","code":"3051","raw_status_code":422}`
+
+// mistralBodyRefusal is the live API's 422 for a malformed request body: the
+// validation list at the top level, with no message at all.
+const mistralBodyRefusal = `{"detail":[{"type":"missing","loc":["body","messages"],"msg":"Field required","input":{"model":"mistral-small-latest"}}]}`
+
+const mistralTemperatureRefusal = `{"object":"error","message":"temperature is controlled by reasoning_effort for this model; omit it or use 1.0.","type":"invalid_request_invalid_args","param":null,"code":"3051","raw_status_code":400}`
+
+func TestCompleteLearnsRefusedTemperature(t *testing.T) {
+	resetModelNotes()
+	t.Cleanup(resetModelNotes)
+	var calls atomic.Int64
+	var bodies []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		calls.Add(1)
+		bodies = append(bodies, string(raw))
+		switch {
+		case strings.Contains(string(raw), `"temperature"`):
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, mistralTemperatureRefusal)
+		case strings.Contains(string(raw), `"stream":true`):
+			writeChatStream(w, "streamed answer", false)
+		default:
+			writeChatJSON(w, extractTestJSON)
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	client := NewOpenAIClient("mistral", "test-key", "mistral-medium-next", srv.URL, "v1", "", 5*time.Second, slog.Default())
+	if _, err := client.ExtractMetadata(context.Background(), "Invoice from Acme", ExtractionCatalog{}); err != nil {
+		t.Fatalf("ExtractMetadata: %v", err)
+	}
+	if calls.Load() != 2 {
+		t.Fatalf("calls = %d, want the refusal and its retry", calls.Load())
+	}
+
+	params := openai.ChatCompletionNewParams{
+		Model:       "mistral-medium-next",
+		Messages:    []openai.ChatCompletionMessageParamUnion{openai.UserMessage("answer")},
+		Temperature: openai.Float(0.2),
+	}
+	if _, err := client.Complete(context.Background(), params); err != nil {
+		t.Fatalf("Complete: %v", err)
+	}
+	text, _, err := client.completeStreaming(context.Background(), params, func(string) {})
+	if err != nil {
+		t.Fatalf("completeStreaming: %v", err)
+	}
+	if text != "streamed answer" {
+		t.Fatalf("streamed text = %q", text)
+	}
+	if calls.Load() != 4 {
+		t.Fatalf("calls = %d, want 4: the learned refusal should not be asked again", calls.Load())
+	}
+	for _, body := range bodies[2:] {
+		if strings.Contains(body, `"temperature"`) {
+			t.Fatalf("request after the refusal still sent temperature: %s", body)
+		}
+	}
+}
+
+func TestCompleteDoesNotLearnTemperatureFromServerError(t *testing.T) {
+	resetModelNotes()
+	t.Cleanup(resetModelNotes)
+	var calls atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if calls.Add(1) > 1 {
+			writeChatJSON(w, "ok")
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = io.WriteString(w, `{"message":"upstream failed for request {\"temperature\":0.1}"}`)
+	}))
+	t.Cleanup(srv.Close)
+
+	const model = "gateway-echo-model"
+	client := NewOpenAIClient("openai", "test-key", model, srv.URL, "v1", "", 5*time.Second, slog.Default())
+	_, err := client.Complete(context.Background(), temperatureTestParams(model))
+	if err == nil {
+		t.Fatal("a 500 should reach the caller")
+	}
+	if calls.Load() != 1 {
+		t.Fatalf("calls = %d, want no retry of a server error", calls.Load())
+	}
+	if needsNoTemperature(srv.URL, model) {
+		t.Fatal("a server error was remembered as a temperature refusal")
+	}
+}
+
+func TestCompleteSurvivesTwoRefusals(t *testing.T) {
+	const responseFormatRefusal = `{"error":{"message":"response_format is not available for this model","type":"invalid_request_error","param":"response_format"}}`
+	for name, temperatureFirst := range map[string]bool{"temperature first": true, "response_format first": false} {
+		t.Run(name, func(t *testing.T) {
+			resetModelNotes()
+			t.Cleanup(resetModelNotes)
+			var calls atomic.Int64
+			var last string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				raw, _ := io.ReadAll(r.Body)
+				calls.Add(1)
+				last = string(raw)
+				refusals := []struct{ field, body string }{
+					{`"temperature"`, mistralTemperatureRefusal},
+					{`"response_format"`, responseFormatRefusal},
+				}
+				if !temperatureFirst {
+					slices.Reverse(refusals)
+				}
+				for _, refusal := range refusals {
+					if strings.Contains(last, refusal.field) {
+						w.Header().Set("Content-Type", "application/json")
+						w.WriteHeader(http.StatusBadRequest)
+						_, _ = io.WriteString(w, refusal.body)
+						return
+					}
+				}
+				writeChatJSON(w, "ok")
+			}))
+			t.Cleanup(srv.Close)
+
+			const model = "refuses-two-fields"
+			client := NewOpenAIClient("mistral", "test-key", model, srv.URL, "v1", "", 5*time.Second, slog.Default())
+			params := temperatureTestParams(model)
+			params.ResponseFormat = openai.ChatCompletionNewParamsResponseFormatUnion{
+				OfJSONObject: &shared.ResponseFormatJSONObjectParam{},
+			}
+			if _, err := client.Complete(context.Background(), params); err != nil {
+				t.Fatalf("Complete: %v", err)
+			}
+			if calls.Load() != 3 {
+				t.Fatalf("calls = %d, want both refusals and the request that worked", calls.Load())
+			}
+			if !needsNoTemperature(srv.URL, model) {
+				t.Fatal("the temperature refusal was not remembered")
+			}
+			if _, err := client.Complete(context.Background(), params); err != nil {
+				t.Fatalf("second Complete: %v", err)
+			}
+			if strings.Contains(last, `"temperature"`) || calls.Load() != 5 {
+				t.Fatalf("calls = %d, last request = %s", calls.Load(), last)
+			}
+		})
+	}
+}
+
+func TestCompleteReadsMistralValidationRefusal(t *testing.T) {
+	resetModelNotes()
+	t.Cleanup(resetModelNotes)
+	for name, refusal := range map[string]string{
+		"nested list":  mistralValidationRefusal,
+		"string param": mistralParamRefusal,
+	} {
+		t.Run(name, func(t *testing.T) {
+			var calls atomic.Int64
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				raw, _ := io.ReadAll(r.Body)
+				calls.Add(1)
+				if strings.Contains(string(raw), `"temperature"`) {
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(http.StatusUnprocessableEntity)
+					_, _ = io.WriteString(w, refusal)
+					return
+				}
+				writeChatJSON(w, "ok")
+			}))
+			t.Cleanup(srv.Close)
+
+			const model = "mistral-validating"
+			client := NewOpenAIClient("mistral", "test-key", model, srv.URL, "v1", "", 5*time.Second, slog.Default())
+			if _, err := client.Complete(context.Background(), temperatureTestParams(model)); err != nil {
+				t.Fatalf("Complete: %v", err)
+			}
+			if calls.Load() != 2 || !needsNoTemperature(srv.URL, model) {
+				t.Fatalf("calls = %d, remembered = %v", calls.Load(), needsNoTemperature(srv.URL, model))
+			}
+		})
+	}
+}
+
+func TestProviderErrorMessageReadsMistralValidationError(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct{ body, want string }{
+		"nested list": {
+			`{"object":"error","message":{"detail":[{"type":"missing","loc":["body","messages",0,"role"],"msg":"Field required"}]},"type":"invalid_request_error","param":null,"code":null}`,
+			"Provider error (422): body.messages.0.role: Field required",
+		},
+		"top-level list": {mistralBodyRefusal, "Provider error (422): body.messages: Field required"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusUnprocessableEntity)
+				_, _ = io.WriteString(w, tc.body)
+			}))
+			t.Cleanup(srv.Close)
+
+			const model = "mistral-validating-messages"
+			client := NewOpenAIClient("mistral", "test-key", model, srv.URL, "v1", "", 5*time.Second, slog.Default())
+			_, err := client.Complete(context.Background(), temperatureTestParams(model))
+			if got := ProviderErrorMessage(err); got != tc.want {
+				t.Fatalf("message = %q", got)
+			}
+		})
+	}
+}
+
+func temperatureTestParams(model string) openai.ChatCompletionNewParams {
+	return openai.ChatCompletionNewParams{
+		Model:       shared.ChatModel(model),
+		Messages:    []openai.ChatCompletionMessageParamUnion{openai.UserMessage("answer")},
+		Temperature: openai.Float(0.2),
+	}
+}
+
+func TestExtractMetadataReportsMistralRefusal(t *testing.T) {
+	t.Parallel()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = io.WriteString(w, `{"object":"error","message":"Invalid model: mistral-nano-5","type":"invalid_model","param":null,"code":"1500","raw_status_code":400}`)
+	}))
+	t.Cleanup(srv.Close)
+
+	client := NewOpenAIClient("mistral", "test-key", "mistral-nano-5", srv.URL, "v1", "", 5*time.Second, slog.Default())
+	_, err := client.ExtractMetadata(context.Background(), "Invoice from Acme", ExtractionCatalog{})
+	if err == nil || !strings.Contains(err.Error(), "Invalid model: mistral-nano-5") {
+		t.Fatalf("err = %v, want Mistral's message in it", err)
+	}
+	apiErr, ok := errors.AsType[*openai.Error](err)
+	if !ok || apiErr.Message != "Invalid model: mistral-nano-5" || apiErr.Code != "1500" {
+		t.Fatalf("api error = %+v", apiErr)
 	}
 }
 
@@ -77,7 +348,8 @@ func TestExtractMetadataSendsTemperatureForMistral(t *testing.T) {
 }
 
 func TestExtractMetadataRetriesWithoutTemperature(t *testing.T) {
-	t.Parallel()
+	resetModelNotes()
+	t.Cleanup(resetModelNotes)
 	var calls atomic.Int64
 	var firstBody, secondBody string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
