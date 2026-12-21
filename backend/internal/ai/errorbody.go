@@ -47,7 +47,11 @@ func envelopedError(body []byte) ([]byte, bool) {
 	}
 	var message string
 	if json.Unmarshal(fields["message"], &message) != nil {
-		message = validationMessage(fields["message"])
+		source := fields["message"]
+		if source == nil {
+			source = body
+		}
+		message = validationMessage(source)
 		flat, err := json.Marshal(message)
 		if err != nil {
 			return nil, false
@@ -64,9 +68,10 @@ func envelopedError(body []byte) ([]byte, bool) {
 	return wrapped, err == nil
 }
 
-// validationMessage exists because Mistral's 422 puts an object where the SDK
-// types Message as a string: {"detail":[{"loc":["body","temperature"],"msg":…}]}.
-// It flattens that to "body.temperature: …" so the refusal can be read at all.
+// validationMessage exists because Mistral's 422 for a malformed body is a
+// validation list, {"detail":[{"loc":["body","messages"],"msg":…}]}, at the top
+// level or under message, where the SDK reads only a string. It flattens that
+// to "body.messages: …" so the refusal can be read at all.
 func validationMessage(raw json.RawMessage) string {
 	var validation struct {
 		Detail []struct {

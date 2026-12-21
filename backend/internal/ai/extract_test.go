@@ -91,6 +91,14 @@ func TestIsUnsupportedTemperatureError(t *testing.T) {
 
 const mistralValidationRefusal = `{"object":"error","message":{"detail":[{"type":"extra_forbidden","loc":["body","temperature"],"msg":"Extra inputs are not permitted","input":0.1}]},"type":"invalid_request_error","param":null,"code":null}`
 
+// mistralParamRefusal is what the live API answers an out-of-range temperature
+// with: a 422 whose message is a string and whose param names the field.
+const mistralParamRefusal = `{"object":"error","message":"temperature: Input should be less than or equal to 1.5","type":"invalid_request_invalid_args","param":"temperature","code":"3051","raw_status_code":422}`
+
+// mistralBodyRefusal is the live API's 422 for a malformed request body: the
+// validation list at the top level, with no message at all.
+const mistralBodyRefusal = `{"detail":[{"type":"missing","loc":["body","messages"],"msg":"Field required","input":{"model":"mistral-small-latest"}}]}`
+
 const mistralTemperatureRefusal = `{"object":"error","message":"temperature is controlled by reasoning_effort for this model; omit it or use 1.0.","type":"invalid_request_invalid_args","param":null,"code":"3051","raw_status_code":400}`
 
 func TestCompleteLearnsRefusedTemperature(t *testing.T) {
@@ -236,44 +244,62 @@ func TestCompleteSurvivesTwoRefusals(t *testing.T) {
 func TestCompleteReadsMistralValidationRefusal(t *testing.T) {
 	resetModelNotes()
 	t.Cleanup(resetModelNotes)
-	var calls atomic.Int64
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		raw, _ := io.ReadAll(r.Body)
-		calls.Add(1)
-		if strings.Contains(string(raw), `"temperature"`) {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusUnprocessableEntity)
-			_, _ = io.WriteString(w, mistralValidationRefusal)
-			return
-		}
-		writeChatJSON(w, "ok")
-	}))
-	t.Cleanup(srv.Close)
+	for name, refusal := range map[string]string{
+		"nested list":  mistralValidationRefusal,
+		"string param": mistralParamRefusal,
+	} {
+		t.Run(name, func(t *testing.T) {
+			var calls atomic.Int64
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				raw, _ := io.ReadAll(r.Body)
+				calls.Add(1)
+				if strings.Contains(string(raw), `"temperature"`) {
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(http.StatusUnprocessableEntity)
+					_, _ = io.WriteString(w, refusal)
+					return
+				}
+				writeChatJSON(w, "ok")
+			}))
+			t.Cleanup(srv.Close)
 
-	const model = "mistral-validating"
-	client := NewOpenAIClient("mistral", "test-key", model, srv.URL, "v1", "", 5*time.Second, slog.Default())
-	if _, err := client.Complete(context.Background(), temperatureTestParams(model)); err != nil {
-		t.Fatalf("Complete: %v", err)
-	}
-	if calls.Load() != 2 || !needsNoTemperature(srv.URL, model) {
-		t.Fatalf("calls = %d, remembered = %v", calls.Load(), needsNoTemperature(srv.URL, model))
+			const model = "mistral-validating"
+			client := NewOpenAIClient("mistral", "test-key", model, srv.URL, "v1", "", 5*time.Second, slog.Default())
+			if _, err := client.Complete(context.Background(), temperatureTestParams(model)); err != nil {
+				t.Fatalf("Complete: %v", err)
+			}
+			if calls.Load() != 2 || !needsNoTemperature(srv.URL, model) {
+				t.Fatalf("calls = %d, remembered = %v", calls.Load(), needsNoTemperature(srv.URL, model))
+			}
+		})
 	}
 }
 
 func TestProviderErrorMessageReadsMistralValidationError(t *testing.T) {
 	t.Parallel()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusUnprocessableEntity)
-		_, _ = io.WriteString(w, `{"object":"error","message":{"detail":[{"type":"missing","loc":["body","messages",0,"role"],"msg":"Field required"}]},"type":"invalid_request_error","param":null,"code":null}`)
-	}))
-	t.Cleanup(srv.Close)
+	for name, tc := range map[string]struct{ body, want string }{
+		"nested list": {
+			`{"object":"error","message":{"detail":[{"type":"missing","loc":["body","messages",0,"role"],"msg":"Field required"}]},"type":"invalid_request_error","param":null,"code":null}`,
+			"Provider error (422): body.messages.0.role: Field required",
+		},
+		"top-level list": {mistralBodyRefusal, "Provider error (422): body.messages: Field required"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusUnprocessableEntity)
+				_, _ = io.WriteString(w, tc.body)
+			}))
+			t.Cleanup(srv.Close)
 
-	const model = "mistral-validating-messages"
-	client := NewOpenAIClient("mistral", "test-key", model, srv.URL, "v1", "", 5*time.Second, slog.Default())
-	_, err := client.Complete(context.Background(), temperatureTestParams(model))
-	if got := ProviderErrorMessage(err); got != "Provider error (422): body.messages.0.role: Field required" {
-		t.Fatalf("message = %q", got)
+			const model = "mistral-validating-messages"
+			client := NewOpenAIClient("mistral", "test-key", model, srv.URL, "v1", "", 5*time.Second, slog.Default())
+			_, err := client.Complete(context.Background(), temperatureTestParams(model))
+			if got := ProviderErrorMessage(err); got != tc.want {
+				t.Fatalf("message = %q", got)
+			}
+		})
 	}
 }
 

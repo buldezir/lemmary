@@ -25,6 +25,10 @@ func TestEnvelopedError(t *testing.T) {
 	if validation.Error.Message != "body.temperature: Extra inputs are not permitted" || validation.Error.Type != "invalid_request_error" {
 		t.Fatalf("mistral validation error = %+v", validation.Error)
 	}
+	wrapped, ok = envelopedError([]byte(mistralBodyRefusal))
+	if !ok || json.Unmarshal(wrapped, &validation) != nil || validation.Error.Message != "body.messages: Field required" {
+		t.Fatalf("mistral top-level validation body = %s, %v", wrapped, ok)
+	}
 	for name, body := range map[string]string{
 		"already enveloped":  `{"error":{"message":"bad"}}`,
 		"string error":       `{"error":"bad"}`,
@@ -32,6 +36,8 @@ func TestEnvelopedError(t *testing.T) {
 		"detail and message": `{"detail":"The usage limit has been reached","message":"Bad Request"}`,
 		"message not string": `{"object":"error","message":{"reason":"field required"},"type":"invalid_request_error"}`,
 		"empty validation":   `{"object":"error","message":{"detail":[]}}`,
+		"empty top-level":    `{"detail":[]}`,
+		"no message":         `{"object":"error","type":"invalid_request_error"}`,
 		"numeric message":    `{"message":42}`,
 		"blank message":      `{"message":"  "}`,
 		"not json":           `upstream connect error`,
