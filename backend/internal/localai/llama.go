@@ -83,6 +83,11 @@ func (m *Manager) EmbeddingsClient(timeout time.Duration) option.RequestOption {
 type llamaTransport struct{ m *Manager }
 
 func (t llamaTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	// http.Client hands over a request that was cancelled before it was sent,
+	// and asking for the address would start llama-server for it.
+	if err := req.Context().Err(); err != nil {
+		return nil, err
+	}
 	s := t.m.embedder()
 	done := s.begin()
 	addr, err := s.address(req.Context())

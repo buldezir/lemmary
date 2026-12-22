@@ -105,6 +105,27 @@ func TestSupervisorStartsLazilyAndRestartsAfterACrash(t *testing.T) {
 	}
 }
 
+// The caller has given up already, so there is nothing to start it for.
+func TestTransportStartsNothingForACancelledRequest(t *testing.T) {
+	m := fakeLlama(t, "serve")
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, EmbeddingsBaseURL+"/embeddings", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp, err := (llamaTransport{m}).RoundTrip(req); err == nil {
+		_ = resp.Body.Close()
+		t.Fatal("a cancelled request was answered")
+	}
+	s := m.embedder()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.cmd != nil || s.starting != nil {
+		t.Fatal("a cancelled request started llama-server")
+	}
+}
+
 // Idle, llama-server gives its memory back; in use, it is never stopped, and
 // the next request after a stop starts it again.
 func TestSupervisorStopsWhenIdleAndStartsAgainOnUse(t *testing.T) {

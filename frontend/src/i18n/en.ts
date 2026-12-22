@@ -2244,6 +2244,7 @@ export const en = {
     other: 'Embed {count} missing documents',
   },
   'maintenance.embeddingBackground': 'Running in the background. Leaving this page does not stop it.',
+  'maintenance.embeddingScheduled': 'The schedule is embedding documents in the background now.',
   'maintenance.embeddedWith': '{embedded} of {total} documents embedded with {model}',
   'maintenance.statsPassages': { other: '{n} passages' },
   'maintenance.statsStale': '{n} stale',

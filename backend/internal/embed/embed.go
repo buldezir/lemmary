@@ -58,7 +58,8 @@ func IsFresh(state embedstore.State, model string, dims int, textHash string) bo
 // force re-embeds even when the stored chunks look current, which is what a
 // reprocess run asks for. On a provider error the document is marked failed
 // with a backoff and the previously stored chunks are left in place, because
-// degraded retrieval beats no retrieval.
+// degraded retrieval beats no retrieval. A cancelled ctx is the caller stopping,
+// not the document failing, and leaves its row as it was.
 func EmbedDocument(
 	ctx context.Context,
 	app core.App,
@@ -100,6 +101,9 @@ func EmbedDocument(
 
 	embedded, err := embedder.Embed(ctx, ai.DocumentInputs(embedder.Model(), inputs))
 	if err != nil {
+		if errors.Is(ctx.Err(), context.Canceled) {
+			return Result{}, fmt.Errorf("embed document %s: %w", doc.Id, err)
+		}
 		next := time.Now().Add(retryDelay(state.Attempts))
 		if markErr := embedstore.MarkFailed(app.DB(), doc.Id, doc.GetString("user"), err, next); markErr != nil {
 			logger.Warn("recording the embedding failure failed too",

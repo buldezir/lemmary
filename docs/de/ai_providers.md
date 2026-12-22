@@ -407,7 +407,8 @@ Der Backfill arbeitet pro Durchlauf `EMBEDDING_BACKFILL_BATCH` Dokumente ab und 
 was er eingebettet hat, was fehlgeschlagen ist und wie viele noch übrig sind; **Admin → KI →
 Modelle** zeigt dieselben Zahlen, und **Admin → Wartung → Embeddings** zeigt sie ebenfalls an und
 arbeitet den gesamten Rückstand auf Anforderung ab, statt minütlich auf einen Durchlauf zu
-warten. Ein Anbieterfehler ist ein weicher Fehler: Das Dokument behält seinen Text, seine
+warten. Ein Durchlauf beginnt 50 Sekunden lang neue Dokumente und schließt das laufende ab,
+egal wie lange es dauert. Ein Anbieterfehler ist ein weicher Fehler: Das Dokument behält seinen Text, seine
 Metadaten und seinen Platz in der Stichwortsuche und wird später mit einem Backoff erneut
 versucht.
 
