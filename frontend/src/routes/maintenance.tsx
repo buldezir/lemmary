@@ -40,9 +40,11 @@ const dateInputClassName =
 
 const activeJobsPollMs = 5_000
 
-// Only while a sweep runs: the backlog is a scan of two tables, and the counts
+// The first while something is embedding, the second while a backlog waits for
+// the schedule's next tick: the backlog is a scan of two tables, and the counts
 // move in batches of a few dozen.
 const embeddingPollMs = 3_000
+const embeddingBacklogPollMs = 15_000
 
 // The worker drains serially, so a bigger batch does not finish sooner, it only
 // commits more AI spend up front.
@@ -105,9 +107,16 @@ export function MaintenancePage() {
     />
   )
 
-  // Declared above the effect that polls on it: a sweep runs in the background
-  // on the server, so this flag is what turns the poll on and off.
+  // Declared above the effect that polls on it: sweeps and scheduled runs happen
+  // in the background on the server, so these are what set the poll's pace.
   const embeddingRunning = embedding?.running ?? false
+  const embeddingScheduled = !embeddingRunning && (embedding?.scheduled ?? false)
+  const embeddingPollEvery =
+    embeddingRunning || embeddingScheduled
+      ? embeddingPollMs
+      : embedding?.stats.pending
+        ? embeddingBacklogPollMs
+        : 0
 
   // Pruning taxonomy while documents are still processing could delete an entity
   // a running job is about to attach, so the queue is polled to gate that button.
@@ -201,7 +210,7 @@ export function MaintenancePage() {
     }
   }
 
-  // Polled only while a sweep is running, for the reason above.
+  // Polled only while there is something to follow, for the reason above.
   useEffect(() => {
     let active = true
 
@@ -218,17 +227,17 @@ export function MaintenancePage() {
     }
 
     void refresh()
-    if (!embeddingRunning) {
+    if (!embeddingPollEvery) {
       return () => {
         active = false
       }
     }
-    const timer = setInterval(() => void refresh(), embeddingPollMs)
+    const timer = setInterval(() => void refresh(), embeddingPollEvery)
     return () => {
       active = false
       clearInterval(timer)
     }
-  }, [embeddingRunning])
+  }, [embeddingPollEvery])
 
   async function onEmbedMissing() {
     const missing = embedding?.stats.pending ?? 0
@@ -581,6 +590,11 @@ export function MaintenancePage() {
                 {embeddingRunning && (
                   <p className="text-xs text-ink-soft">
                     {t('maintenance.embeddingBackground')}
+                  </p>
+                )}
+                {embeddingScheduled && (
+                  <p className="text-xs text-ink-soft">
+                    {t('maintenance.embeddingScheduled')}
                   </p>
                 )}
               </div>

@@ -150,6 +150,32 @@ func TestEmbedSplitsBatchesByInputCount(t *testing.T) {
 	}
 }
 
+// On this machine's CPU a passage can take seconds, so a request has to stay
+// small enough to finish inside its timeout.
+func TestEmbedSendsTheBuiltInEngineSmallBatches(t *testing.T) {
+	t.Parallel()
+	srv := &embedServer{}
+	ts := newEmbedServer(t, srv)
+	e := NewEmbedder(aiprovider.SDKLemmaryLocalAI, "", "embeddinggemma-300m", ts.URL, 0, 5*time.Second, slog.Default())
+
+	result, err := e.Embed(t.Context(), inputs(20, "hello"))
+	if err != nil {
+		t.Fatalf("Embed: %v", err)
+	}
+	if len(result.Vectors) != 20 {
+		t.Fatalf("got %d vectors, want 20", len(result.Vectors))
+	}
+	seen := srv.seen()
+	if len(seen) != 3 {
+		t.Fatalf("server saw %d requests, want 3 (8+8+4)", len(seen))
+	}
+	for i, req := range seen {
+		if len(req.Input) > builtInBatchInputs {
+			t.Fatalf("request %d carried %d inputs, over the limit of %d", i, len(req.Input), builtInBatchInputs)
+		}
+	}
+}
+
 // A batch of long chunks blows the per-request token ceiling long before it
 // reaches 64 inputs.
 func TestEmbedSplitsBatchesByTotalLength(t *testing.T) {

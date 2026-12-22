@@ -139,7 +139,9 @@ The checksums are the same.
 
 Binding embeddings to EmbeddingGemma re-embeds the whole archive once, in the
 background; until a document is done, it is found by keyword. Changing the
-model again later does the same.
+model again later does the same. Until the archive is through, `llama-server`
+keeps up to `LOCAL_AI_THREADS` cores busy with no document shown as processing;
+**Admin → Maintenance → Embeddings** shows how many are left.
 
 Lemmary Engine replaces Lemmary Local AI, the separate app for a Mac or a Linux
 GPU server. A provider set up for that app is converted on upgrade, keeping its

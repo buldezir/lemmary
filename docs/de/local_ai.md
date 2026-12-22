@@ -150,7 +150,10 @@ Die Prüfsummen bleiben dieselben.
 
 Das Binden der Embeddings an EmbeddingGemma bettet das ganze Archiv einmal im
 Hintergrund neu ein; bis ein Dokument fertig ist, wird es per Stichwort gefunden.
-Ein späterer erneuter Modellwechsel tut dasselbe.
+Ein späterer erneuter Modellwechsel tut dasselbe. Bis das Archiv durch ist,
+lastet `llama-server` bis zu `LOCAL_AI_THREADS` Kerne aus, ohne dass ein Dokument
+als in Verarbeitung erscheint; **Admin → Wartung → Embeddings** zeigt, wie viele
+noch fehlen.
 
 Die Lemmary Engine ersetzt Lemmary Local AI, die separate App für einen Mac oder
 einen Linux-GPU-Server. Ein für diese App eingerichteter Anbieter wird beim

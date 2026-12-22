@@ -263,3 +263,43 @@ func TestEmbedDocumentSendsThePrefixAndStoresItsFingerprint(t *testing.T) {
 		t.Fatalf("an old fingerprint was taken as fresh: %+v, %v", res, err)
 	}
 }
+
+type failingEmbedder struct {
+	stubEmbedder
+	err error
+}
+
+func (f failingEmbedder) Embed(context.Context, []string) (ai.EmbedResult, error) {
+	return ai.EmbedResult{}, f.err
+}
+
+// A provider failure earns a backoff; the caller stopping does not, or a
+// shutdown would hold the document back for it.
+func TestEmbedDocumentMarksAFailureButNotACancellation(t *testing.T) {
+	app := testpb.Open(t)
+	if err := embedstore.EnsureSchema(app.DB()); err != nil {
+		t.Fatal(err)
+	}
+	doc := planTestDocument(t, "Die Rechnung wurde bezahlt.")
+	doc.Id = "embeddocument01"
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := EmbedDocument(ctx, app, failingEmbedder{err: ctx.Err()}, doc, false, nil); err == nil {
+		t.Fatal("a cancelled embed reported success")
+	}
+	if state, found, err := embedstore.Get(app.DB(), doc.Id); err != nil || found {
+		t.Fatalf("state after a cancellation = %+v, %v, %v; want none", state, found, err)
+	}
+
+	if _, err := EmbedDocument(context.Background(), app, failingEmbedder{err: context.DeadlineExceeded}, doc, false, nil); err == nil {
+		t.Fatal("a failed embed reported success")
+	}
+	state, _, err := embedstore.Get(app.DB(), doc.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Status != embedstore.StatusFailed || state.NextAttemptAt == "" {
+		t.Fatalf("state after a timed-out request = %+v, want failed with a backoff", state)
+	}
+}

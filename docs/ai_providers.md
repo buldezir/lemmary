@@ -387,7 +387,8 @@ vault RAM — is unchanged, and depends only on the dimension count you pick.
 The backfill drains at `EMBEDDING_BACKFILL_BATCH` documents a tick and logs what
 it embedded, what failed, and how many are left; **Admin → AI → Models** shows the
 same counts, and **Admin → Maintenance → Embeddings** both shows them and runs the whole
-backlog on demand rather than waiting a tick a minute. A provider failure is
+backlog on demand rather than waiting a tick a minute. A tick starts documents for
+50 seconds and finishes the one it is on, however long that takes. A provider failure is
 soft: the document keeps its text, its metadata and its place in keyword search,
 and is retried later with a backoff.
 

@@ -2350,6 +2350,8 @@ export const de: Catalog = {
   },
   'maintenance.embeddingBackground':
     'Läuft im Hintergrund. Das Verlassen dieser Seite hält es nicht an.',
+  'maintenance.embeddingScheduled':
+    'Der Zeitplan bettet gerade im Hintergrund Dokumente ein.',
   'maintenance.embeddedWith': '{embedded} von {total} Dokumenten eingebettet mit {model}',
   'maintenance.statsPassages': { one: '{n} Passage', other: '{n} Passagen' },
   'maintenance.statsStale': '{n} veraltet',

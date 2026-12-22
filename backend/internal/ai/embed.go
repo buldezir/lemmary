@@ -29,6 +29,11 @@ const (
 	// maxBatchInputs is well under OpenAI's 2048-element array limit; the
 	// binding constraint in practice is the per-request token total.
 	maxBatchInputs = 64
+	// builtInBatchInputs is the same limit for llama-server on this machine's
+	// CPU, where a passage can take seconds: 64 of them outlast the request
+	// timeout, it works through what an abandoned request left queued, and a
+	// search waits behind the whole batch.
+	builtInBatchInputs = 8
 	// maxBatchRunes keeps one request under the 300k-token-per-request ceiling
 	// with room to spare for scripts that tokenize badly.
 	maxBatchRunes = 120000
@@ -107,6 +112,8 @@ type openAIEmbedder struct {
 	baseURL string
 	client  openai.Client
 	logger  *slog.Logger
+	// maxInputs is how many inputs one request may carry.
+	maxInputs int
 
 	mu   sync.RWMutex
 	dims int
@@ -164,6 +171,10 @@ func NewEmbedder(sdk, apiKey, model, baseURL string, dims int, timeout time.Dura
 	if dims < 0 {
 		dims = 0
 	}
+	maxInputs := maxBatchInputs
+	if aiprovider.BuiltIn(sdk) {
+		maxInputs = builtInBatchInputs
+	}
 
 	return &openAIEmbedder{
 		sdk:     sdk,
@@ -173,6 +184,8 @@ func NewEmbedder(sdk, apiKey, model, baseURL string, dims int, timeout time.Dura
 		logger:  logger,
 		dims:    dims,
 		sleep:   SleepCtx,
+
+		maxInputs: maxInputs,
 	}
 }
 
@@ -204,7 +217,7 @@ func (e *openAIEmbedder) Embed(ctx context.Context, inputs []string) (EmbedResul
 	}
 
 	result := EmbedResult{Vectors: make([][]float32, len(prepared))}
-	for _, batch := range batches(prepared) {
+	for _, batch := range batches(prepared, e.maxInputs) {
 		vectors, tokens, err := e.embedBatch(ctx, prepared[batch.from:batch.to])
 		result.Requests++
 		result.PromptTokens += tokens
@@ -221,13 +234,13 @@ type batchRange struct{ from, to int }
 // batches groups inputs so no request exceeds either provider limit. Splitting
 // on both counts matters: 64 header passages are small, while 64 body chunks of
 // 1400 runes are not.
-func batches(inputs []string) []batchRange {
+func batches(inputs []string, maxInputs int) []batchRange {
 	var out []batchRange
 	from := 0
 	runes := 0
 	for i, in := range inputs {
 		n := utf8.RuneCountInString(in)
-		if i > from && (i-from >= maxBatchInputs || runes+n > maxBatchRunes) {
+		if i > from && (i-from >= maxInputs || runes+n > maxBatchRunes) {
 			out = append(out, batchRange{from: from, to: i})
 			from = i
 			runes = 0

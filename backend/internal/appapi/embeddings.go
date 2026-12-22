@@ -20,6 +20,8 @@ type EmbeddingSweeper interface {
 	// was already running.
 	StartSweep() bool
 	SweepRunning() bool
+	// TickRunning reports whether the scheduled backfill is embedding now.
+	TickRunning() bool
 }
 
 // noEmbeddingModelMessage points at the one place the binding can be made, so
@@ -30,9 +32,10 @@ const noEmbeddingModelMessage = "No embedding model is bound. Choose one in Sett
 // page renders one shape either way. Stats counts rows, which survives a
 // restart in a way a goroutine's own counter would not.
 type embeddingBackfillResponse struct {
-	Started bool             `json:"started"`
-	Running bool             `json:"running"`
-	Stats   embedstore.Stats `json:"stats"`
+	Started   bool             `json:"started"`
+	Running   bool             `json:"running"`
+	Scheduled bool             `json:"scheduled"`
+	Stats     embedstore.Stats `json:"stats"`
 }
 
 // A model that is not bound reports an empty backlog rather than an error:
@@ -66,9 +69,10 @@ func handlePostEmbeddingBackfill(app core.App, rt *config.Runtime, sweeper Embed
 			return writeError(e, http.StatusInternalServerError, "Failed to load embedding statistics.")
 		}
 		return writeJSON(e, http.StatusOK, embeddingBackfillResponse{
-			Started: started,
-			Running: sweeper.SweepRunning(),
-			Stats:   stats,
+			Started:   started,
+			Running:   sweeper.SweepRunning(),
+			Scheduled: sweeper.TickRunning(),
+			Stats:     stats,
 		})
 	}
 }
@@ -82,8 +86,9 @@ func handleGetEmbeddingBackfill(app core.App, rt *config.Runtime, sweeper Embedd
 			return writeError(e, http.StatusInternalServerError, "Failed to load embedding statistics.")
 		}
 		return writeJSON(e, http.StatusOK, embeddingBackfillResponse{
-			Running: sweeper != nil && sweeper.SweepRunning(),
-			Stats:   stats,
+			Running:   sweeper != nil && sweeper.SweepRunning(),
+			Scheduled: sweeper != nil && sweeper.TickRunning(),
+			Stats:     stats,
 		})
 	}
 }

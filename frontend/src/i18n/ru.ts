@@ -2570,6 +2570,7 @@ export const ru: Catalog = {
     other: 'Построить эмбеддинги для {count} документа',
   },
   'maintenance.embeddingBackground': 'Выполняется в фоне. Уход с этой страницы его не остановит.',
+  'maintenance.embeddingScheduled': 'Сейчас эмбеддинги строятся в фоне по расписанию.',
   'maintenance.embeddedWith': 'Документов с эмбеддингами {model}: {embedded} из {total}',
   'maintenance.statsPassages': {
     one: '{n} фрагмент',

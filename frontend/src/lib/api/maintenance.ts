@@ -68,6 +68,8 @@ export function reindexSearch() {
 export type EmbeddingBackfillState = {
   started: boolean
   running: boolean
+  /** The scheduled backfill is embedding now; a sweep can still be started. */
+  scheduled: boolean
   stats: EmbeddingStats
 }
 
