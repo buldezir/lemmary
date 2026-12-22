@@ -428,3 +428,62 @@ func TestDocumentEditedWhileItIsEmbeddedStaysInTheBacklog(t *testing.T) {
 		t.Fatalf("untouched document = %+v, want it fresh", state)
 	}
 }
+
+type afterStore func()
+
+func (f afterStore) ChunksReplaced(core.App, string) { f() }
+func (f afterStore) ChunksDeleted(string)            {}
+
+// Once the vectors are stored the document reads as done, so what follows from
+// that has to happen even if the batch was cut short in the meantime.
+func TestBatchCutShortAfterStoringADocumentStillFollowsUp(t *testing.T) {
+	cases := map[string]struct {
+		cut  func(*testing.T, *Backfiller, core.App)
+		dims int
+	}{
+		"shutdown": {dims: 3, cut: func(t *testing.T, _ *Backfiller, app core.App) {
+			if err := app.OnTerminate().Trigger(&core.TerminateEvent{App: app}); err != nil {
+				t.Error(err)
+			}
+		}},
+		"model changed": {dims: 0, cut: func(t *testing.T, b *Backfiller, app core.App) {
+			bindEmbeddingModel(t, app, "", "model-b")
+			if err := b.rt.Reload(app); err != nil {
+				t.Error(err)
+			}
+		}},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			var b *Backfiller
+			var app core.App
+			var ids []string
+			b, app, ids = backfillFixture(t, func() {
+				if _, err := app.DB().NewQuery(`UPDATE documents SET ocr_text = 'Korrigierter Text.' WHERE id = {:id}`).
+					Bind(map[string]any{"id": ids[0]}).Execute(); err != nil {
+					t.Error(err)
+				}
+			})
+			embedstore.SetListener(afterStore(func() { tc.cut(t, b, app) }))
+			t.Cleanup(func() { embedstore.SetListener(nil) })
+
+			res, err := b.embedBatch(b.rt.Snapshot(), 20, time.Now().Add(time.Minute), app.Logger())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res.Embedded != 1 || res.Failed != 0 {
+				t.Fatalf("batch = %+v, want the stored document counted and the second not started", res)
+			}
+			if state, _ := embeddingState(t, app, ids[0]); !state.Stale {
+				t.Fatalf("edited document = %+v, want it stale", state)
+			}
+			settings, err := app.FindRecordById(config.CollectionName, config.SingletonID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := settings.GetInt("embedding_dims"); got != tc.dims {
+				t.Fatalf("embedding_dims = %d, want %d", got, tc.dims)
+			}
+		})
+	}
+}

@@ -359,10 +359,10 @@ func (b *Backfiller) embedBatch(
 		}
 		docCtx := aiprovider.WithDocumentRecord(ctx, document)
 		result, err := embed.EmbedDocument(docCtx, b.app, snap.Embedder, document, false, logger)
-		if ctx.Err() != nil {
-			break
-		}
 		if err != nil {
+			if ctx.Err() != nil {
+				break
+			}
 			res.Failed++
 			logger.Warn("backfill embedding failed", "document", id, slog.Any("error", err))
 			continue
@@ -374,6 +374,11 @@ func (b *Backfiller) embedBatch(
 		res.Embedded++
 		res.Tokens += result.PromptTokens
 		b.markIfEdited(document, logger)
+		// The vectors are stored even when the batch was cut short meanwhile, but
+		// their length is only worth recording for a model that is still bound.
+		if errors.Is(context.Cause(ctx), errRebound) {
+			break
+		}
 		if err := config.RecordEmbeddingDims(b.app, result.Dims); err != nil {
 			logger.Warn("recording embedding dimensions failed", slog.Any("error", err))
 		}
