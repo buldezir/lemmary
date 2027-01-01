@@ -12,8 +12,8 @@ answer citing every document it used. The searches, reads and surveys appear as
 they happen, so a long run is watchable rather than a spinner.
 
 It sits in the header, at `/rag/research`. Its sibling, **AI assisted search**
-on the document list, is the one-round version: it finds documents and shows
-them as cards, and it is the better tool when you know what you are looking for
+on the document list, is the short version: it searches, looks once more if the
+first search missed, and shows the documents as cards, and it is the better tool when you know what you are looking for
 and only want it found.
 
 Asking well is mostly saying what you want back. Name the period, the
@@ -26,7 +26,7 @@ Chats are saved and each has its own URL.
 
 One tool-calling agent over the Bleve full-text index serves two pages, one per path under `/rag`, on the same model binding.
 
-- **AI assisted search** (`/rag/search`) sits in the document list header — one round of `search_documents`, answered from titles, summaries and short OCR snippets. Results are shown as document cards.
+- **AI assisted search** (`/rag/search`) sits in the document list header — one round of `search_documents`, and a second only when the first missed something, answered from titles, summaries and short OCR snippets. Results are shown as document cards.
 - **Deep Research** (`/rag/research`) is the header entry — the agent searches, reads the documents it finds (`read_documents`), surveys many at once when the question spans a topic (`survey_documents`), counts when asked how many (`count_documents`), and writes a markdown answer citing each document it used, with the documents it drew on listed under the answer. Progress streams over `POST /api/app/search/stream` (server-sent events), so each search, read, survey and count appears as it happens.
 
 Deep Research has no round or document limit. It keeps searching and reading until it can answer, the model stops making progress, or a completion is rejected because the conversation exceeded the model's context window. Without a language-model provider, both pages return a configuration error — see [AI providers and models](/ai_providers).
@@ -72,6 +72,13 @@ Filters — a tag, a type, a correspondent, a date range — are properties of a
 document, and the chunk index deliberately carries none of them, so that
 renaming a tag never rewrites a vector. They are resolved against the documents
 index instead and applied to the passage search as a list of document ids.
+
+Filters also work without a query: "everything from the insurer in 2025" lists
+the documents they match, newest first, with the total when there are more than
+fit. A name that matches no tag, type or correspondent is answered with the
+closest existing ones, so the model can correct itself. A date range leaves out
+documents that have no date; the result says how many that were, and the model
+can ask for exactly those (`undated`).
 
 What it costs: one embedding request per distinct query string per turn (the
 result is reused for the rest of that turn, including a focused read with the
@@ -129,8 +136,9 @@ affordable.
   point. The reader is shown each document whole, up to 400 KB, and several
   short documents share one call.
 - **`survey_documents`.** For "everything about X" or "the total of Y over the
-  year": the same retrieval as a search, kept to 300 documents by default and
-  1000 at most, every document read by the helper for one question, one compact
+  year": the same retrieval as a search, or every document the filters match when
+  they alone say what is meant, kept to 300 documents by default and 1000 at
+  most, every document read by the helper for one question, one compact
   row back per document. Number fields (`fields: [{name, type: "number"}]`) are
   summed, averaged and bounded on the server, per currency, and the model is
   told to report those figures rather than add rows itself. Progress streams as
@@ -141,7 +149,13 @@ affordable.
   exact strict-match total, and a grouped breakdown takes the index's ids to the
   database (marked approximate past 5000 matches). A filter naming a type,
   correspondent or tag that does not exist counts zero and says which name did
-  not resolve, rather than matching everything.
+  not resolve and which existing ones are closest, rather than matching
+  everything.
+
+Searches, surveys and counts leave out a document marked as a possible duplicate
+when its original matches too, so one invoice is not found and counted twice.
+When the original does not match the query or the filters, is outside the scope,
+or is not shared with you, the copy is found like any other document, and it can always be read or surveyed by id.
 
 The reasoning loop itself runs on the **Advanced model** (`AI_RESEARCH_MODEL`,
 or **Advanced model** in Admin) while the bulk reads above stay on **General

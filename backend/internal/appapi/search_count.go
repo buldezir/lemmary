@@ -2,8 +2,10 @@ package appapi
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"maps"
+	"slices"
 	"sort"
 	"strings"
 
@@ -45,66 +47,93 @@ func (r *agentRetriever) count(ctx context.Context, args ai.CountArgs) (ai.Count
 		return ai.CountResult{}, err
 	}
 	if len(unresolved) > 0 {
-		return ai.CountResult{Count: 0, GroupBy: groupBy, Unresolved: unresolved}, nil
-	}
-
-	spec := countSpec{
-		userID:           r.userID,
-		documentTypeIDs:  ftQuery.DocumentTypeIDs,
-		correspondentIDs: ftQuery.CorrespondentIDs,
-		tagIDs:           ftQuery.TagIDs,
-		dateFrom:         ftQuery.DateFrom,
-		dateTo:           ftQuery.DateTo,
-		groupBy:          groupBy,
-	}
-
-	result := ai.CountResult{GroupBy: groupBy}
-	query := strings.TrimSpace(args.Query)
-	if query == "" {
-		spec.ids = r.scope
-	} else {
-		if r.idx == nil || !r.idx.Ready() {
-			return ai.CountResult{}, fmt.Errorf("search index is not ready")
-		}
-		if groupBy == "" {
-			return r.countTextMatches(ftQuery)
-		}
-		ids, total, complete, err := r.idx.MatchingIDs(ftQuery, maxCountIDs)
+		names, err := r.closestNames(args.SearchArgs(), ftQuery)
 		if err != nil {
-			return ai.CountResult{}, fmt.Errorf("count documents: %w", err)
+			return ai.CountResult{}, err
 		}
-		result.Count = int(total)
-		result.Approximate = !complete
-		if len(ids) == 0 {
-			return result, nil
-		}
-		spec.ids = ids
-		// The predicates are already satisfied by every id the index
-		// returned; only the owner check is kept, as the boundary that
-		// holds whatever the index says.
-		spec.documentTypeIDs, spec.correspondentIDs, spec.tagIDs = nil, nil, nil
-		spec.dateFrom, spec.dateTo = "", ""
+		return ai.CountResult{GroupBy: groupBy, Unresolved: unresolved, Hint: names}, nil
 	}
 
-	rows, total, err := countDocuments(ctx, db.DB(), spec)
+	var result ai.CountResult
+	if ftQuery.Text == "" {
+		result, err = r.countFiltered(ctx, db.DB(), ftQuery, groupBy)
+	} else {
+		result, err = r.countText(ctx, db.DB(), ftQuery, groupBy)
+	}
+	if err != nil || (ftQuery.DateFrom == "" && ftQuery.DateTo == "") {
+		return result, err
+	}
+	args.DateFrom, args.DateTo, args.GroupBy, args.Undated = "", "", "", true
+	undated, err := r.count(ctx, args)
+	result.UndatedLeftOut = undated.Count
+	return result, err
+}
+
+func (r *agentRetriever) countFiltered(ctx context.Context, db dbx.Builder, ftQuery fulltext.Query, groupBy string) (ai.CountResult, error) {
+	spec := r.filterSpec(ftQuery)
+	spec.groupBy = groupBy
+	rows, total, err := countDocuments(ctx, db, spec)
 	if err != nil {
 		return ai.CountResult{}, fmt.Errorf("count documents: %w", err)
 	}
-	if query == "" {
-		result.Count = total
-	}
+	result := ai.CountResult{Count: total, GroupBy: groupBy}
 	if groupBy != "" {
 		result.Groups, result.Other = r.nameGroups(groupBy, rows)
 	}
 	return result, nil
 }
 
-func (r *agentRetriever) countTextMatches(ftQuery fulltext.Query) (ai.CountResult, error) {
-	total, err := r.idx.CountMatching(ftQuery)
+func (r *agentRetriever) countText(ctx context.Context, db dbx.Builder, ftQuery fulltext.Query, groupBy string) (ai.CountResult, error) {
+	if r.idx == nil || !r.idx.Ready() {
+		return ai.CountResult{}, fmt.Errorf("search index is not ready")
+	}
+	ftQuery.Relaxed = false
+	copies, err := r.possibleDuplicates(ctx)
+	if err != nil {
+		return ai.CountResult{}, err
+	}
+	if ftQuery.ExcludeIDs, err = r.redundantCopies(copies, ftQuery); err != nil {
+		return ai.CountResult{}, err
+	}
+	if groupBy == "" {
+		total, err := r.idx.CountMatching(ftQuery)
+		if err != nil {
+			return ai.CountResult{}, fmt.Errorf("count documents: %w", err)
+		}
+		return ai.CountResult{Count: int(total)}, nil
+	}
+	ids, total, complete, err := r.idx.MatchingIDs(ftQuery, maxCountIDs)
 	if err != nil {
 		return ai.CountResult{}, fmt.Errorf("count documents: %w", err)
 	}
-	return ai.CountResult{Count: int(total)}, nil
+	result := ai.CountResult{Count: int(total), GroupBy: groupBy, Approximate: !complete}
+	if len(ids) == 0 {
+		return result, nil
+	}
+	// The predicates are already satisfied by every id the index returned;
+	// only the owner check is kept, as the boundary that holds whatever the
+	// index says.
+	rows, _, err := countDocuments(ctx, db, countSpec{userID: r.userID, ids: ids, groupBy: groupBy})
+	if err != nil {
+		return ai.CountResult{}, fmt.Errorf("count documents: %w", err)
+	}
+	result.Groups, result.Other = r.nameGroups(groupBy, rows)
+	return result, nil
+}
+
+// filterSpec is the database's form of ftQuery's filters, within the scope.
+func (r *agentRetriever) filterSpec(ftQuery fulltext.Query) countSpec {
+	return countSpec{
+		userID:           r.userID,
+		documentTypeIDs:  ftQuery.DocumentTypeIDs,
+		correspondentIDs: ftQuery.CorrespondentIDs,
+		tagIDs:           ftQuery.TagIDs,
+		dateFrom:         ftQuery.DateFrom,
+		dateTo:           ftQuery.DateTo,
+		undated:          ftQuery.Undated,
+		ids:              r.scope,
+		hideDuplicates:   true,
+	}
 }
 
 type countSpec struct {
@@ -113,12 +142,16 @@ type countSpec struct {
 	correspondentIDs []string
 	tagIDs           []string
 	dateFrom, dateTo string
+	// undated keeps only documents with no document_date.
+	undated bool
 	// statuses, when set, keeps only documents in one of these
 	// processing_status values.
 	statuses []string
 	groupBy  string
 	// ids, when set, restricts the count to these documents.
 	ids []string
+	// hideDuplicates leaves out a possible duplicate whose original is counted.
+	hideDuplicates bool
 }
 
 type countRow struct {
@@ -226,44 +259,161 @@ func countDocuments(ctx context.Context, db dbx.Builder, spec countSpec) ([]coun
 }
 
 // documentConditions is the WHERE of every filtered documents query, aliased d.
+// It leaves spec.ids to the caller, who may have to split them.
 func documentConditions(spec countSpec) ([]string, dbx.Params) {
-	where := []string{}
 	params := dbx.Params{}
-	if spec.userID != "" {
-		where = append(where, ReadableDocumentsSQL("d", "user"))
-		params["user"] = spec.userID
-	}
-	if in := inClause("dt", spec.documentTypeIDs, params); in != "" {
-		where = append(where, optionValueIn("dt", models.DocumentTypeFieldID, in, params))
-	}
-	if in := inClause("co", spec.correspondentIDs, params); in != "" {
-		where = append(where, optionValueIn("co", models.CorrespondentFieldID, in, params))
-	}
-	if in := inClause("tg", spec.tagIDs, params); in != "" {
-		where = append(where, `(json_valid(d.tags) AND EXISTS (SELECT 1 FROM json_each(d.tags) t WHERE t.value IN `+in+`))`)
-	}
-	if in := inClause("st", spec.statuses, params); in != "" {
-		where = append(where, `d.processing_status IN `+in)
-	}
-	if spec.dateFrom != "" || spec.dateTo != "" {
-		where = append(where, `COALESCE(d.document_date, '') != ''`)
-		if spec.dateFrom != "" {
-			where = append(where, `substr(d.document_date, 1, 10) >= {:date_from}`)
-			params["date_from"] = spec.dateFrom
-		}
-		if spec.dateTo != "" {
-			where = append(where, `substr(d.document_date, 1, 10) <= {:date_to}`)
-			params["date_to"] = spec.dateTo
-		}
+	where := filterConditions("d", spec, params)
+	if spec.hideDuplicates {
+		where = append(where, `d.id NOT IN (SELECT c.id FROM `+reachableCopiesSQL(spec, params)+`)`)
 	}
 	return where, params
 }
 
+func filterConditions(alias string, spec countSpec, params dbx.Params) []string {
+	where := []string{}
+	if spec.userID != "" {
+		where = append(where, ReadableDocumentsSQL(alias, "user"))
+		params["user"] = spec.userID
+	}
+	if in := inClause("dt", spec.documentTypeIDs, params); in != "" {
+		where = append(where, optionValueIn(alias, "dt", models.DocumentTypeFieldID, in, params))
+	}
+	if in := inClause("co", spec.correspondentIDs, params); in != "" {
+		where = append(where, optionValueIn(alias, "co", models.CorrespondentFieldID, in, params))
+	}
+	if in := inClause("tg", spec.tagIDs, params); in != "" {
+		where = append(where, `(json_valid(`+alias+`.tags) AND EXISTS (SELECT 1 FROM json_each(`+alias+`.tags) t WHERE t.value IN `+in+`))`)
+	}
+	if in := inClause("st", spec.statuses, params); in != "" {
+		where = append(where, alias+`.processing_status IN `+in)
+	}
+	if spec.undated {
+		where = append(where, `COALESCE(`+alias+`.document_date, '') = ''`)
+	}
+	if spec.dateFrom != "" || spec.dateTo != "" {
+		where = append(where, `COALESCE(`+alias+`.document_date, '') != ''`)
+		if spec.dateFrom != "" {
+			where = append(where, `substr(`+alias+`.document_date, 1, 10) >= {:date_from}`)
+			params["date_from"] = spec.dateFrom
+		}
+		if spec.dateTo != "" {
+			where = append(where, `substr(`+alias+`.document_date, 1, 10) <= {:date_to}`)
+			params["date_to"] = spec.dateTo
+		}
+	}
+	return where
+}
+
+// reachableCopiesSQL is the possible duplicates, aliased c, whose original
+// passes spec's filters within its ids, so that it stands for them in the
+// agent's tools. A copy whose original does not is the only one there is to
+// find.
+func reachableCopiesSQL(spec countSpec, params dbx.Params) string {
+	original := append(filterConditions("o", spec, params), `o.id = c.duplicate_of`)
+	if spec.ids != nil {
+		original = append(original, `o.id IN `+idListSQL("scope", spec.ids, params))
+	}
+	return `documents c WHERE c.duplicate_of != '' AND EXISTS (SELECT 1 FROM documents o WHERE ` + strings.Join(original, " AND ") + `)`
+}
+
+// possibleDuplicates maps each copy whose original the caller can reach to that
+// original.
+func (r *agentRetriever) possibleDuplicates(ctx context.Context) (map[string]string, error) {
+	db, ok := r.app.(dbProvider)
+	if !ok {
+		return nil, nil
+	}
+	params := dbx.Params{}
+	var rows []struct {
+		Copy     string `db:"id"`
+		Original string `db:"duplicate_of"`
+	}
+	err := db.DB().NewQuery(`SELECT c.id, c.duplicate_of FROM ` + reachableCopiesSQL(countSpec{userID: r.userID, ids: r.scope}, params)).
+		Bind(params).WithContext(ctx).All(&rows)
+	if err != nil {
+		return nil, fmt.Errorf("look up possible duplicates: %w", err)
+	}
+	copies := make(map[string]string, len(rows))
+	for _, row := range rows {
+		copies[row.Copy] = row.Original
+	}
+	return copies, nil
+}
+
+// redundantCopies is the copies whose original ftQuery matches as well.
+func (r *agentRetriever) redundantCopies(copies map[string]string, ftQuery fulltext.Query) ([]string, error) {
+	originals := slices.Compact(slices.Sorted(maps.Values(copies)))
+	matched, err := r.idx.MatchesAmong(ftQuery, originals)
+	if err != nil {
+		return nil, fmt.Errorf("match possible duplicates: %w", err)
+	}
+	found := make(map[string]struct{}, len(matched))
+	for _, id := range matched {
+		found[id] = struct{}{}
+	}
+	var redundant []string
+	for id, original := range copies {
+		if _, ok := found[original]; ok {
+			redundant = append(redundant, id)
+		}
+	}
+	return redundant, nil
+}
+
+// documentPage is one page of the ids spec matches, in order, and how many
+// there are in all.
+func documentPage(ctx context.Context, db dbx.Builder, spec countSpec, order string, limit, offset int) ([]string, int, error) {
+	where, params := documentConditions(spec)
+	if spec.ids != nil {
+		where = append(where, `d.id IN `+idListSQL("scope", spec.ids, params))
+	}
+	sql := `FROM documents d`
+	if len(where) > 0 {
+		sql += ` WHERE ` + strings.Join(where, " AND ")
+	}
+	var total struct {
+		Count int `db:"count"`
+	}
+	if err := db.NewQuery(`SELECT COUNT(*) AS count ` + sql).Bind(params).WithContext(ctx).One(&total); err != nil {
+		return nil, 0, fmt.Errorf("count documents: %w", err)
+	}
+	var ids []string
+	err := db.NewQuery(fmt.Sprintf(`SELECT d.id %s ORDER BY %s LIMIT %d OFFSET %d`, sql, order, limit, offset)).
+		Bind(params).WithContext(ctx).Column(&ids)
+	if err != nil {
+		return nil, 0, fmt.Errorf("list documents: %w", err)
+	}
+	return ids, total.Count, nil
+}
+
+// filtered is the documents the filters alone match, newest first.
+func (r *agentRetriever) filtered(ctx context.Context, ftQuery fulltext.Query, limit int) ([]string, int, error) {
+	if !fulltext.HasDocumentFilters(ftQuery) {
+		return nil, 0, fmt.Errorf("query or a filter is required")
+	}
+	db, ok := r.app.(dbProvider)
+	if !ok {
+		return nil, 0, fmt.Errorf("query is required")
+	}
+	order, err := mcpListOrder("date_desc")
+	if err != nil {
+		return nil, 0, err
+	}
+	return documentPage(ctx, db.DB(), r.filterSpec(ftQuery), order, limit, 0)
+}
+
+// idListSQL binds ids as one parameter, for a list past SQLite's limit on them.
+func idListSQL(name string, ids []string, params dbx.Params) string {
+	encoded, _ := json.Marshal(ids)
+	params[name] = string(encoded)
+	return `(SELECT value FROM json_each({:` + name + `}))`
+}
+
 // optionValueIn holds when the document's value for fieldID is one of the
 // options in the in clause.
-func optionValueIn(prefix, fieldID, in string, params dbx.Params) string {
+func optionValueIn(alias, prefix, fieldID, in string, params dbx.Params) string {
 	params[prefix+"_field"] = fieldID
-	return `EXISTS (SELECT 1 FROM ` + models.CustomFieldValuesCollection + ` v WHERE v.document = d.id AND v.field = {:` +
+	return `EXISTS (SELECT 1 FROM ` + models.CustomFieldValuesCollection + ` v WHERE v.document = ` + alias + `.id AND v.field = {:` +
 		prefix + `_field} AND v.option IN ` + in + `)`
 }
 

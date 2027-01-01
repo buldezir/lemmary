@@ -63,6 +63,8 @@ type Query struct {
 	Owner string
 	// IDs, when set, keeps only these documents.
 	IDs []string
+	// ExcludeIDs leaves these documents out.
+	ExcludeIDs []string
 	// Fields narrows the text match to named index fields; empty means every
 	// field. The paperless-ngx layer uses it for title-only/content-only.
 	Fields []string
@@ -338,6 +340,50 @@ func (i *Index) MatchingIDs(q Query, limit int) (ids []string, total uint64, com
 	return ids, total, uint64(len(ids)) >= total, nil
 }
 
+// MatchesAmong is which of ids q matches, text and filters. ids take the place
+// of q's own, but q as given picks the rung, so that one of them matches here
+// only if searching for q would find it.
+func (i *Index) MatchesAmong(q Query, ids []string) ([]string, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	q, err := i.scopeQuery(q)
+	if err != nil {
+		return nil, err
+	}
+	i.WaitIdle()
+	text := strings.TrimSpace(q.Text)
+	whole, err := buildSearchPlan(q, text)
+	if err != nil {
+		return nil, err
+	}
+	q.IDs = ids
+	among, err := buildSearchPlan(q, text)
+	if err != nil {
+		return nil, err
+	}
+	var matched []string
+	err = i.withIndex(func(b bleve.Index) error {
+		widen, err := needsFallback(b, whole)
+		if err != nil {
+			return err
+		}
+		bq := among.primary
+		if widen {
+			bq = among.fallback
+		}
+		res, err := b.Search(bleve.NewSearchRequestOptions(bq, len(ids), 0, false))
+		if err != nil {
+			return fmt.Errorf("bleve search: %w", err)
+		}
+		for _, h := range res.Hits {
+			matched = append(matched, h.ID)
+		}
+		return nil
+	})
+	return matched, err
+}
+
 // The text is required; a filters-only count is the database's job.
 func (i *Index) CountMatching(q Query) (uint64, error) {
 	q, err := i.scopeQuery(q)
@@ -375,17 +421,22 @@ func (i *Index) CountMatching(q Query) (uint64, error) {
 // Counting and listing have to agree with the list the user is looking at, so
 // the escalation ladder belongs to the query rather than to Search.
 func chosenRung(b bleve.Index, plan searchPlan) (query.Query, error) {
+	widen, err := needsFallback(b, plan)
+	if err != nil || !widen {
+		return plan.primary, err
+	}
+	return plan.fallback, nil
+}
+
+func needsFallback(b bleve.Index, plan searchPlan) (bool, error) {
 	if plan.fallback == nil {
-		return plan.primary, nil
+		return false, nil
 	}
 	res, err := countRung(b, plan.primary)
 	if err != nil {
-		return nil, err
+		return false, err
 	}
-	if res.Total > 0 {
-		return plan.primary, nil
-	}
-	return plan.fallback, nil
+	return res.Total == 0, nil
 }
 
 func countRung(b bleve.Index, bq query.Query) (*bleve.SearchResult, error) {
@@ -512,6 +563,12 @@ func filterConjuncts(q Query) []query.Query {
 	}
 	if len(q.IDs) > 0 {
 		conjuncts = append(conjuncts, bleve.NewDocIDQuery(q.IDs))
+	}
+	if len(q.ExcludeIDs) > 0 {
+		others := bleve.NewBooleanQuery()
+		others.AddMust(bleve.NewMatchAllQuery())
+		others.AddMustNot(bleve.NewDocIDQuery(q.ExcludeIDs))
+		conjuncts = append(conjuncts, others)
 	}
 	return conjuncts
 }

@@ -64,11 +64,11 @@ Two kinds: search over the index, and plain access to the rows. The intelligence
 
 | Tool | What it does |
 | --- | --- |
-| `search_documents` | Hybrid search by meaning and keywords over the full-text and vector index, with optional date, type, correspondent and tag filters. Returns matching documents with one to three verbatim passages each. |
+| `search_documents` | Hybrid search by meaning and keywords over the full-text and vector index, with optional date, type, correspondent and tag filters; `undated` finds the documents a date range leaves out because they have no date. Returns matching documents with one to three verbatim passages each, without a possible duplicate whose original matches too. |
 | `read_documents` | The parts of up to ten documents that matter for a `focus`, ranked by the same index. Long documents come back as passages with gaps marked. |
-| `list_documents` | Plain listing by metadata: date range, document type, correspondent, tags, processing status (`unfinished` means everything but completed); sorted by date or by when it was added; paged with `limit` and `offset`. Returns metadata and the total, no text. |
+| `list_documents` | Plain listing by metadata: date range or `undated`, document type, correspondent, tags, processing status (`unfinished` means everything but completed); sorted by date or by when it was added; paged with `limit` and `offset`. Returns metadata and the total, no text. |
 | `get_document` | One document's metadata and its extracted text, unranked and unabridged. A call returns up to 200,000 characters; page through a longer one with `offset` and `max_chars`, and `truncated` says when more follows. `file_url` and `preview_url` open the original file and its first-page image; they carry a file token that expires after 15 minutes. |
-| `count_documents` | Count documents matching filters, optionally grouped by `document_type`, `correspondent`, `year`, `month` or `tag`. |
+| `count_documents` | Count documents matching filters, optionally grouped by `document_type`, `correspondent`, `year`, `month` or `tag`. Like `search_documents`, it leaves out a possible duplicate whose original matches too; `list_documents` includes it. With a date range, `undated_left_out` says how many documents were left out for having no date; for a name that does not exist, `hint` gives the closest ones. |
 | `list_taxonomy` | The tag, document type and correspondent names in the archive, for the filters above, and the custom fields an admin defined (name, type, the choices of a choice field, and your own `values` of an open-list field; `update_document` reuses one of those when given its name and creates it otherwise). Each name list stops at 5,000 names and says so with `truncated`. The document tools return a document's custom field values by field name under `fields`. |
 
 ## Write tools

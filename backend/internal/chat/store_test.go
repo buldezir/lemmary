@@ -547,7 +547,7 @@ func TestAppendThreadMessageStoresTheProviderArray(t *testing.T) {
 
 	rows := []chat.ThreadEntry{
 		{Role: chat.RoleSystem, Content: "you are researching the archive"},
-		{Role: chat.RoleUser, Content: "how much did I pay?"},
+		{Role: chat.RoleUser, Content: "how much did I pay?", Note: "\n\n[Today is Friday, 2027-01-01.]"},
 		{Role: chat.RoleAssistant, Calls: []ai.ToolCall{{ID: "call_0", Name: "search_documents", Arguments: `{"query":"invoice"}`}}},
 		{Role: chat.RoleTool, Content: `{"documents":[{"id":"doc1"}]}`, CallID: "call_0"},
 	}
@@ -564,6 +564,9 @@ func TestAppendThreadMessageStoresTheProviderArray(t *testing.T) {
 	// The dangling-call rule does not bite: this call was answered.
 	if len(thread) != len(rows) {
 		t.Fatalf("thread = %d messages, want %d: %+v", len(thread), len(rows), thread)
+	}
+	if thread[1].Content != rows[1].Content || thread[1].Note != rows[1].Note {
+		t.Fatalf("the question did not round-trip with its note: %+v", thread[1])
 	}
 	if thread[2].Calls[0].Arguments != `{"query":"invoice"}` {
 		t.Fatalf("the call did not round-trip: %+v", thread[2])
@@ -590,8 +593,8 @@ func TestAppendThreadMessageStoresTheProviderArray(t *testing.T) {
 		t.Fatal("a turn that stops on a tool result must read as unfinished")
 	}
 	// And the transcript a person sees is the question alone.
-	if visible := chat.VisibleMessages(records); len(visible) != 1 || visible[0].Role != chat.RoleUser {
-		t.Fatalf("visible messages = %+v, want only the question", visible)
+	if visible := chat.VisibleMessages(records); len(visible) != 1 || visible[0].Role != chat.RoleUser || visible[0].Content != rows[1].Content {
+		t.Fatalf("visible messages = %+v, want only the question as it was typed", visible)
 	}
 
 	if _, err := chat.AppendThreadMessage(app, userID, session.Id, chat.ThreadEntry{

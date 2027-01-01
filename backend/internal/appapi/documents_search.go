@@ -35,10 +35,15 @@ const (
 
 // Similarities are only comparable within one model, so only a measured model
 // has a floor. On bge-m3 unrelated queries top out just under 0.48 and
-// "invoice" over German invoices starts there.
+// "invoice" over German invoices starts there. On EmbeddingGemma they top out
+// at 0.25, near misses such as "Bußgeldbescheid" for a tax assessment at 0.29,
+// and "invoice" over German invoices runs from 0.35 to 0.50.
 func similarityFloor(model string) float64 {
 	if strings.Contains(strings.ToLower(model), "bge-m3") {
 		return 0.48
+	}
+	if strings.Contains(strings.ToLower(model), "embeddinggemma") {
+		return 0.30
 	}
 	return 0
 }

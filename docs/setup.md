@@ -408,9 +408,10 @@ still finds its document. Meaning reorders the keyword matches but never
 outranks them: documents found only by meaning follow the last one that has
 the words. A nearest neighbour is not enough: a document counts
 when its similarity clears the query's median document by 15% of the headroom
-above that median, or, on `bge-m3`, when it reaches 0.48 — the one model with a
-measured floor, and the only way "invoice" finds an archive of German invoices
-that all score alike. An unrelated query lists nothing. Each search
+above that median, or when it reaches the model's floor: 0.48 on `bge-m3`, 0.30
+on the built-in EmbeddingGemma. Those are the two models with a measured floor,
+which is the only way "invoice" finds an archive of German invoices that all
+score alike. An unrelated query lists nothing. Each search
 box query costs one embedding request. It is derived data like the first —
 rebuilt from `data.db` with no calls to the embedding provider — and
 it is versioned by model *and* dimension count, so changing either wipes and
@@ -428,7 +429,7 @@ their own page: [Deep Research](/deep_research).
 
 The two search pages (`/rag/search`, `/rag/research`) and a document's **Ask AI** page (`/document/<id>/ask`) both save their conversations. Each page lists past chats in a sidebar, gives the open one its own URL (`/rag/search/<chatId>`, `/rag/research/<chatId>`, `/document/<id>/ask/<chatId>`), and lets you rename or delete a chat. One sidebar covers both: a chat is listed on either page, and opens on the path it ran on.
 
-The server owns the transcript. A request carries a session id and one new message — `POST /api/app/search` with `{"session_id": "...", "content": "...", "mode": "search|research"}`, `POST /api/app/documents/<id>/chat` with `{"session_id": "...", "content": "..."}` — and the history is read back from the database rather than replayed by the browser. An omitted `session_id` starts a new chat, titled after its first message.
+The server owns the transcript. A request carries a session id and one new message — `POST /api/app/search` with `{"session_id": "...", "content": "...", "mode": "search|research"}`, `POST /api/app/documents/<id>/chat` with `{"session_id": "...", "content": "..."}` — and the history is read back from the database rather than replayed by the browser. An omitted `session_id` starts a new chat, titled after its first message. The model is told today's date with each search question; `"time_zone": "Europe/Berlin"` (an IANA name, sent by the browser) says whose today, and without it the server's time zone decides.
 
 `POST /api/app/search/stream` takes the same body and saves the same way; because its status line goes out with the first step event, the stored turn arrives as the `saved` event that closes the stream rather than as the response body. Both go through it — Deep Research for its step events, AI assisted search for the heartbeat underneath, since a response that writes nothing until the answer is ready is indistinguishable from a hung backend to a proxy with a read timeout. Reopening a search chat restores the page its last turn ran on.
 

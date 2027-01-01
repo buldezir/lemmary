@@ -150,7 +150,7 @@ func (c *OpenAIClient) chatWithWeb(
 			result, _ := runWebTool(ctx, web, budget, call.ID, call.Name, call.Arguments, nil)
 			results = append(results, result)
 		}
-		apiMessages = append(apiMessages, openai.UserMessage(formatDSMLToolResults(results)))
+		apiMessages = append(apiMessages, openai.UserMessage(formatDSMLToolResults(results, false)))
 	}
 
 	// Out of rounds: answer from what was gathered rather than losing a turn the

@@ -126,6 +126,7 @@ type mcpSearchArgs struct {
 	DocumentType  string   `json:"document_type,omitempty" jsonschema:"Document type name filter (substring match)."`
 	Correspondent string   `json:"correspondent,omitempty" jsonschema:"Correspondent name filter (substring match)."`
 	Tags          []string `json:"tags,omitempty" jsonschema:"Exact tag names from list_taxonomy; documents with any of them match."`
+	Undated       bool     `json:"undated,omitempty" jsonschema:"Only documents that have no date, which a date range leaves out."`
 }
 
 type mcpSearchResult struct {
@@ -148,6 +149,7 @@ type mcpCountArgs struct {
 	DocumentType  string   `json:"document_type,omitempty" jsonschema:"Document type name filter."`
 	Correspondent string   `json:"correspondent,omitempty" jsonschema:"Correspondent name filter."`
 	Tags          []string `json:"tags,omitempty" jsonschema:"Exact tag names; documents with any of them match."`
+	Undated       bool     `json:"undated,omitempty" jsonschema:"Only documents that have no date, which a date range leaves out."`
 	GroupBy       string   `json:"group_by,omitempty" jsonschema:"Break the count down by one of: document_type, correspondent, year, month, tag."`
 }
 
@@ -171,6 +173,7 @@ func addMCPRetrievalTools(server *mcp.Server, tools agentTools) {
 			DocumentType:  args.DocumentType,
 			Correspondent: args.Correspondent,
 			Tags:          args.Tags,
+			Undated:       args.Undated,
 		})
 		if err != nil {
 			return nil, mcpSearchResult{}, err
@@ -218,6 +221,7 @@ func addMCPRetrievalTools(server *mcp.Server, tools agentTools) {
 			DocumentType:  args.DocumentType,
 			Correspondent: args.Correspondent,
 			Tags:          args.Tags,
+			Undated:       args.Undated,
 			GroupBy:       args.GroupBy,
 		})
 		if err != nil {

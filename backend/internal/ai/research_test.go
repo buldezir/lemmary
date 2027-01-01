@@ -176,44 +176,63 @@ func hitsFor(ids ...string) []DocumentHit {
 	return hits
 }
 
-// The model learns the turn is scoped from the question it is sent, while the
-// tools' default focus and the stored thread keep the question as asked.
-func TestResearchTellsTheModelItsScope(t *testing.T) {
+// The model is told the day and the scope on the question it is sent, while the
+// tools' default focus keeps the question as asked. A later turn sends the same
+// bytes again, or the provider's cached prefix ends at the first question.
+func TestResearchSendsTheNoteWithTheQuestionOnEveryTurn(t *testing.T) {
 	t.Parallel()
 	h, agent := newResearchAgent(t,
 		scriptedTurn{toolCalls: []scriptedToolCall{{name: "read_documents", args: `{"ids":["doc1"]}`}}},
 		scriptedTurn{content: "ready"},
 		scriptedTurn{content: "See [Doc doc1](/document/doc1)."},
+		scriptedTurn{content: "ready"},
+		scriptedTurn{content: "Yes."},
 	)
-	var question string
-	var recorded []ThreadMessage
-	_, err := agent.Research(context.Background(), ResearchRequest{
-		Thread:         []ThreadMessage{{Role: "user", Content: "how much did I pay?"}},
-		PriorDocuments: hitsFor("doc1"),
-		Scope:          12,
-		Record:         func(m ThreadMessage) { recorded = append(recorded, m) },
-		Search:         func(context.Context, SearchDocumentsArgs) ([]DocumentHit, error) { return nil, nil },
-		Read: func(_ context.Context, req ReadRequest) ([]DocumentContent, error) {
-			question = req.Question
-			return []DocumentContent{{ID: "doc1", Title: "Doc doc1", Text: "Premium 200 EUR"}}, nil
-		},
-	}, nil)
-	if err != nil {
-		t.Fatalf("Research: %v", err)
+	asked := time.Date(2027, 1, 1, 0, 30, 0, 0, time.FixedZone("CET", 3600))
+	thread := []ThreadMessage{
+		{Role: "system", Content: "you are researching the archive"},
+		{Role: "user", Content: "how much did I pay?", Note: TurnNote(asked, 12)},
 	}
-
-	messages, _ := h.request(0)["messages"].([]any)
-	last, _ := messages[len(messages)-1].(map[string]any)
-	if content, _ := last["content"].(string); !strings.Contains(content, "limited this question to 12 selected documents") {
-		t.Fatalf("the question sent carries no scope note: %#v", last)
-	}
-	if question != "how much did I pay?" {
-		t.Fatalf("read focus = %q, want the question as asked", question)
-	}
-	for _, m := range recorded {
-		if strings.Contains(m.Content, "[Scope:") {
-			t.Fatalf("the scope note was stored: %#v", m)
+	var focus string
+	ask := func() {
+		t.Helper()
+		result, err := agent.Research(context.Background(), ResearchRequest{
+			Thread:         thread,
+			PriorDocuments: hitsFor("doc1"),
+			Record:         func(m ThreadMessage) { thread = append(thread, m) },
+			Search:         func(context.Context, SearchDocumentsArgs) ([]DocumentHit, error) { return nil, nil },
+			Read: func(_ context.Context, req ReadRequest) ([]DocumentContent, error) {
+				focus = req.Question
+				return []DocumentContent{{ID: "doc1", Title: "Doc doc1", Text: "Premium 200 EUR"}}, nil
+			},
+		}, nil)
+		if err != nil {
+			t.Fatalf("Research: %v", err)
 		}
+		thread = append(thread, ThreadMessage{Role: "assistant", Content: result.Reply})
+	}
+	ask()
+	thread = append(thread, ThreadMessage{Role: "user", Content: "and this year?", Note: TurnNote(asked.AddDate(0, 0, 1), 0)})
+	ask()
+
+	question := func(request int) string {
+		messages, _ := h.request(request)["messages"].([]any)
+		message, _ := messages[1].(map[string]any)
+		content, _ := message["content"].(string)
+		return content
+	}
+	first := question(0)
+	if !strings.Contains(first, "limited this question to 12 selected documents") || !strings.Contains(first, "Today is Friday, 2027-01-01") {
+		t.Fatalf("the question sent does not carry its scope and day: %q", first)
+	}
+	if replayed := question(3); replayed != first {
+		t.Fatalf("the next turn replayed the question as %q, want %q", replayed, first)
+	}
+	if focus != "how much did I pay?" {
+		t.Fatalf("read focus = %q, want the question as asked", focus)
+	}
+	if note := TurnNote(asked, 0); strings.Contains(note, "[Scope:") {
+		t.Fatalf("an unscoped turn says it is scoped: %q", note)
 	}
 }
 
@@ -831,7 +850,7 @@ func TestResearchAnswerCompletesNormally(t *testing.T) {
 func TestEncodeSearchResultsKeepsEveryDocument(t *testing.T) {
 	t.Parallel()
 	hits := hitsFor("doc1", "doc2", "doc3", "doc4", "doc5")
-	content, err := encodeSearchResults(hits)
+	content, err := encodeSearchResults(context.Background(), SearchDocumentsArgs{Query: "invoice"}, hits, nil)
 	if err != nil {
 		t.Fatalf("encodeSearchResults: %v", err)
 	}
@@ -917,7 +936,7 @@ func TestEncodeSearchResultsDropsTheSnippetBesidePassages(t *testing.T) {
 
 func mustEncode(t *testing.T, hits []DocumentHit) string {
 	t.Helper()
-	content, err := encodeSearchResults(hits)
+	content, err := encodeSearchResults(context.Background(), SearchDocumentsArgs{Query: "invoice"}, hits, nil)
 	if err != nil {
 		t.Fatalf("encodeSearchResults: %v", err)
 	}

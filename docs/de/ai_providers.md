@@ -204,8 +204,8 @@ außen tragen kann (einen Namen, eine Adresse, eine Rechnungsnummer), nicht nur 
 der Frage. Auch das Abrufen läuft auf Seiten des Anbieters, daher sehen die gelesenen
 Seiten dessen Adresse statt Ihrer.
 
-Der einfache Modus **Suche** ist nicht betroffen: Er ist eine einzige Runde gegen das
-Archiv, die eine Liste von Karten darstellt, und darin gibt es keinen Platz für ein
+Der einfache Modus **Suche** ist nicht betroffen: Er besteht aus ein bis zwei Runden gegen das
+Archiv und stellt eine Liste von Karten dar, und darin gibt es keinen Platz für ein
 Web-Ergebnis.
 
 | Variable | Standard | Beschreibung |

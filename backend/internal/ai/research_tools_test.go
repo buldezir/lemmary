@@ -103,28 +103,108 @@ func TestResearchSurveysThenCitesTheRows(t *testing.T) {
 	}
 }
 
-func TestResearchSurveyRequiresASelection(t *testing.T) {
+func TestResearchSurveySelectsByFiltersAlone(t *testing.T) {
 	t.Parallel()
-	_, agent := newResearchAgent(t,
-		scriptedTurn{toolCalls: []scriptedToolCall{{name: "survey_documents", args: `{"question":"what?"}`}}},
+	h, agent := newResearchAgent(t,
+		scriptedTurn{toolCalls: []scriptedToolCall{{name: "survey_documents", args: `{"question":"what?","correspondent":"ACME","date_from":"2025-01-01"}`}}},
 		scriptedTurn{content: "ready"},
 		scriptedTurn{content: "Nothing."},
 	)
-	called := false
+	var got SurveyArgs
 	_, err := agent.Research(context.Background(), ResearchRequest{
 		Thread: []ThreadMessage{{Role: "user", Content: "q"}},
 		Search: func(context.Context, SearchDocumentsArgs) ([]DocumentHit, error) { return nil, nil },
 		Read:   func(context.Context, ReadRequest) ([]DocumentContent, error) { return nil, nil },
-		Survey: func(context.Context, SurveyArgs, func(int, int)) (SurveyResult, error) {
-			called = true
-			return SurveyResult{}, nil
+		Survey: func(_ context.Context, args SurveyArgs, _ func(int, int)) (SurveyResult, error) {
+			got = args
+			return SurveyResult{Candidates: 1, Surveyed: 1, Rows: []SurveyRow{{ID: "a"}}}, nil
+		},
+		Count: func(context.Context, CountArgs) (CountResult, error) {
+			return CountResult{Count: 1, UndatedLeftOut: 3}, nil
 		},
 	}, nil)
 	if err != nil {
 		t.Fatalf("Research: %v", err)
 	}
-	if called {
-		t.Fatal("a survey with neither query nor ids reached the surveyor")
+	if got.Query != "" || got.Correspondent != "ACME" {
+		t.Fatalf("the survey ran with %+v, want the filters alone", got)
+	}
+	if content := toolMessageContent(t, h.request(1), "survey_documents"); !strings.Contains(content, `"undated_left_out":3`) {
+		t.Fatalf("the survey does not say what its dates left out: %s", content)
+	}
+}
+
+// Only the first stored documents survive the turn, and a follow-up can read
+// no others, so what the answer links comes first: from far down the results,
+// from an earlier turn, and one a survey read and found irrelevant.
+func TestResearchPutsLinkedDocumentsFirst(t *testing.T) {
+	t.Parallel()
+	_, agent := newResearchAgent(t,
+		scriptedTurn{toolCalls: []scriptedToolCall{{name: "search_documents", args: `{"query":"fuel"}`}}},
+		scriptedTurn{toolCalls: []scriptedToolCall{{name: "survey_documents", args: `{"query":"statement","question":"fuel?"}`}}},
+		scriptedTurn{content: "ready"},
+		scriptedTurn{content: "[Late](/document/d59), [Before](/document/prior1), none in [August](/document/aug), [Made up](/document/nope)."},
+	)
+	var found []string
+	for i := range 60 {
+		found = append(found, fmt.Sprintf("d%d", i))
+	}
+	result, err := agent.Research(context.Background(), ResearchRequest{
+		Thread:         []ThreadMessage{{Role: "user", Content: "q"}},
+		PriorDocuments: hitsFor("prior1", "prior2"),
+		Search:         func(context.Context, SearchDocumentsArgs) ([]DocumentHit, error) { return hitsFor(found...), nil },
+		Read:           func(context.Context, ReadRequest) ([]DocumentContent, error) { return nil, nil },
+		Survey: func(context.Context, SurveyArgs, func(int, int)) (SurveyResult, error) {
+			return SurveyResult{Surveyed: 2, Rows: []SurveyRow{{ID: "aug", Title: "August"}, {ID: "sep", Title: "September"}}}, nil
+		},
+	}, nil)
+	if err != nil {
+		t.Fatalf("Research: %v", err)
+	}
+	var ids []string
+	for _, hit := range result.Documents {
+		ids = append(ids, hit.ID)
+	}
+	if len(ids) != 62 || !slices.Equal(ids[:4], []string{"d59", "prior1", "aug", "d0"}) {
+		t.Fatalf("documents = %v, want the linked ones, then the results", ids)
+	}
+}
+
+func TestSearchResultsSayWhatTheyLeaveOut(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		args     SearchDocumentsArgs
+		counted  CountResult
+		want     []string
+		notAsked bool
+	}{
+		"a listing longer than its page": {
+			args:    SearchDocumentsArgs{Correspondent: "ACME"},
+			counted: CountResult{Count: 130}, want: []string{`"total":130`, "only the newest"},
+		},
+		"a date range": {
+			args:    SearchDocumentsArgs{Query: "rent", DateFrom: "2025-01-01"},
+			counted: CountResult{Count: 130, UndatedLeftOut: 4}, want: []string{`"undated_left_out":4`},
+		},
+		"neither": {args: SearchDocumentsArgs{Query: "rent", Correspondent: "ACME"}, notAsked: true},
+	} {
+		content, err := encodeSearchResults(context.Background(), tc.args, hitsFor("a"), func(_ context.Context, args CountArgs) (CountResult, error) {
+			if tc.notAsked || args.Query != "" {
+				t.Errorf("%s: counted %+v", name, args)
+			}
+			return tc.counted, nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range tc.want {
+			if !strings.Contains(content, want) {
+				t.Errorf("%s: %s lacks %s", name, content, want)
+			}
+		}
+		if tc.args.Query != "" && strings.Contains(content, `"total"`) {
+			t.Errorf("%s: the filters' count is given as the query's: %s", name, content)
+		}
 	}
 }
 

@@ -200,19 +200,52 @@ func TestSelectPassagesRespectsTheBudget(t *testing.T) {
 	}
 }
 
-func TestPassageBudgetPerDoc(t *testing.T) {
-	if got := PassageBudgetPerDoc(6000, 10); got != 600 {
-		t.Fatalf("got %d, want 600", got)
+func TestPassageBudgetAtNeverReachesZero(t *testing.T) {
+	last := maxPassageBudget
+	for rank := range 200 {
+		got := PassageBudgetAt(rank)
+		if got > last || got < minPassageBudget {
+			t.Fatalf("rank %d: budget %d after %d, want it to fall no lower than %d", rank, got, last, minPassageBudget)
+		}
+		last = got
 	}
-	// One hit may not take the whole cap, and twenty may not be starved.
-	if got := PassageBudgetPerDoc(6000, 1); got != maxPassageBudget {
-		t.Fatalf("got %d, want the %d ceiling", got, maxPassageBudget)
+	if PassageBudgetAt(0) != maxPassageBudget || PassageBudgetAt(199) != minPassageBudget {
+		t.Fatalf("budgets run from %d to %d", PassageBudgetAt(0), PassageBudgetAt(199))
 	}
-	if got := PassageBudgetPerDoc(6000, 100); got != minPassageBudget {
-		t.Fatalf("got %d, want the %d floor", got, minPassageBudget)
+}
+
+// Ties put the dense chunk first, and one is about as big as the whole budget:
+// the passage holding the searched word must still be quoted, figure included.
+func TestSelectPassagesKeepsTheMatchBesideALongDenseChunk(t *testing.T) {
+	for name, filler := range map[string]string{
+		"latin":    "Allgemeine Bedingungen des Vertrags. ",
+		"cyrillic": "Общие условия этого договора. ",
+	} {
+		general := strings.TrimSpace(strings.Repeat(filler, 1400/len([]rune(filler))))
+		matched := strings.Repeat(filler, 15) + "Die Kaltmiete beträgt 1234 EUR. " + strings.Repeat(filler, 15)
+		text := general + "\n" + matched
+		at := len(general) + 1
+		dense := []ChunkHit{{DocumentID: "doc1", Ord: 0, EndByte: len(general), Text: general, Score: 0.9}}
+		lexical := Narrow(text, "Kaltmiete", []ChunkHit{{DocumentID: "doc1", Ord: 1, StartByte: at, EndByte: len(text), Text: matched, Score: 3}})
+
+		got := SelectPassages(text, dense, lexical, maxPassageBudget)
+		if len(got) != 2 || !strings.Contains(got[1].Text, "1234 EUR") {
+			t.Fatalf("%s: the match was cut: %d passages, last %q", name, len(got), got[len(got)-1].Text)
+		}
+		total := 0
+		for _, p := range got {
+			total += len(p.Text)
+		}
+		if total > maxPassageBudget || len(got[0].Text) < 2*minPassageBudget {
+			t.Fatalf("%s: %d bytes spent, %d of them on the best passage", name, total, len(got[0].Text))
+		}
 	}
-	if got := PassageBudgetPerDoc(6000, 0); got != 0 {
-		t.Fatalf("no documents should need no budget, got %d", got)
+
+	// Nothing else to quote: the best passage is quoted whole.
+	whole := strings.TrimSpace(strings.Repeat("Die Kaltmiete beträgt 1234 EUR. ", 42))
+	chunk := ChunkHit{DocumentID: "doc1", EndByte: len(whole), Text: whole, Score: 1}
+	if got := SelectPassages(whole, []ChunkHit{chunk}, Narrow(whole, "Kaltmiete", []ChunkHit{chunk}), maxPassageBudget); len(got) != 1 || got[0].Text != whole {
+		t.Fatalf("a lone passage that fits was shortened: %d of %d bytes", len(got[0].Text), len(whole))
 	}
 }
 

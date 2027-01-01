@@ -22,7 +22,7 @@ func countDB(t *testing.T) dbx.Builder {
 	}
 	t.Cleanup(func() { _ = db.Close() })
 	_, err = db.NewQuery(`CREATE TABLE documents (
-		id TEXT PRIMARY KEY, user TEXT, title TEXT, document_date TEXT, tags TEXT, ocr_text TEXT)`).Execute()
+		id TEXT PRIMARY KEY, user TEXT, title TEXT, document_date TEXT, tags TEXT, ocr_text TEXT, duplicate_of TEXT DEFAULT '')`).Execute()
 	if err != nil {
 		t.Fatalf("create table: %v", err)
 	}

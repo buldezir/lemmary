@@ -417,9 +417,10 @@ Dokument trotzdem findet. Die Bedeutung ordnet die Schlüsselworttreffer um,
 folgen nach dem letzten, das die Wörter enthält. Ein nächster Nachbar allein
 genügt nicht: Ein Dokument zählt, wenn seine Ähnlichkeit das mittlere Dokument
 der Anfrage (Median) um 15 % des Spielraums oberhalb dieses Medians übertrifft
-oder, bei `bge-m3`, wenn sie 0,48 erreicht – das einzige Modell mit einer
-gemessenen Untergrenze und die einzige Möglichkeit, wie „invoice“ ein Archiv
-deutscher Rechnungen findet, die alle ähnlich bewertet werden. Eine Anfrage ohne
+oder wenn sie die Untergrenze des Modells erreicht: 0,48 bei `bge-m3`, 0,30 beim
+eingebauten EmbeddingGemma. Nur für diese beiden Modelle ist eine Untergrenze
+gemessen, und nur durch sie findet „invoice“ ein Archiv deutscher Rechnungen, die
+alle ähnlich bewertet werden. Eine Anfrage ohne
 Bezug listet nichts. Jede Anfrage im Suchfeld kostet eine Embedding-Anfrage. Der
 Index ist wie der erste abgeleitete Daten – aus `data.db` ohne Aufrufe beim
 Embedding-Anbieter neu aufgebaut – und nach Modell *und* Anzahl der Dimensionen
@@ -438,7 +439,7 @@ stehen auf einer eigenen Seite: [Deep Research](/de/deep_research).
 
 Die beiden Suchseiten (`/rag/search`, `/rag/research`) und die Seite **KI fragen** eines Dokuments (`/document/<id>/ask`) speichern ihre Unterhaltungen. Jede Seite listet frühere Chats in einer Seitenleiste auf, gibt dem geöffneten Chat eine eigene URL (`/rag/search/<chatId>`, `/rag/research/<chatId>`, `/document/<id>/ask/<chatId>`) und erlaubt, einen Chat umzubenennen oder zu löschen. Eine Seitenleiste deckt beide ab: Ein Chat wird auf beiden Seiten aufgeführt und öffnet sich auf dem Pfad, auf dem er lief.
 
-Der Server verwaltet den Verlauf. Eine Anfrage enthält eine Sitzungs-ID und eine neue Nachricht – `POST /api/app/search` mit `{"session_id": "...", "content": "...", "mode": "search|research"}`, `POST /api/app/documents/<id>/chat` mit `{"session_id": "...", "content": "..."}` –, und der Verlauf wird aus der Datenbank gelesen, statt vom Browser erneut eingespielt zu werden. Eine weggelassene `session_id` beginnt einen neuen Chat, benannt nach seiner ersten Nachricht.
+Der Server verwaltet den Verlauf. Eine Anfrage enthält eine Sitzungs-ID und eine neue Nachricht – `POST /api/app/search` mit `{"session_id": "...", "content": "...", "mode": "search|research"}`, `POST /api/app/documents/<id>/chat` mit `{"session_id": "...", "content": "..."}` –, und der Verlauf wird aus der Datenbank gelesen, statt vom Browser erneut eingespielt zu werden. Eine weggelassene `session_id` beginnt einen neuen Chat, benannt nach seiner ersten Nachricht. Mit jeder Suchfrage erfährt das Modell das heutige Datum; `"time_zone": "Europe/Berlin"` (ein IANA-Name, den der Browser mitschickt) sagt, wessen Heute gemeint ist, ohne die Angabe gilt die Zeitzone des Servers.
 
 `POST /api/app/search/stream` nimmt denselben Body entgegen und speichert auf dieselbe Weise; da die Statuszeile mit dem ersten Schritt-Event hinausgeht, kommt die gespeicherte Runde als `saved`-Event an, das den Stream abschließt, statt als Antwort-Body. Beide laufen darüber – Deep Research für seine Schritt-Events, die KI-gestützte Suche für den Heartbeat darunter, denn eine Antwort, die nichts schreibt, bis die Antwort fertig ist, ist für einen Proxy mit Lese-Timeout nicht von einem hängenden Backend zu unterscheiden. Das erneute Öffnen eines Such-Chats stellt die Seite wieder her, auf der seine letzte Runde lief.
 

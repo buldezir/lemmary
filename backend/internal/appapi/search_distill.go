@@ -31,7 +31,9 @@ const (
 	// helperBatchDocs bounds a batch by its answer: every document costs a
 	// row of output, and generation, not reading, is what runs a batch of
 	// eighty short invoices past the helper's timeout.
-	helperBatchDocs   = 15
+	helperBatchDocs = 15
+	// helperRetryDocs is the same for documents a call left out of its answer.
+	helperRetryDocs   = 5
 	helperConcurrency = 4
 )
 
@@ -92,59 +94,102 @@ func (r *agentRetriever) distillDocuments(ctx context.Context, question string, 
 	return out
 }
 
+// distillRun is one distillAll as its calls fill it in.
+type distillRun struct {
+	r        *agentRetriever
+	question string
+	fields   []ai.SurveyField
+	progress func(done int)
+
+	mu    sync.Mutex
+	rows  map[string]ai.DistillRow
+	usage ai.Usage
+	done  int
+	// skipped are the documents a call answered without.
+	skipped []ai.DistillDoc
+	failed  bool
+}
+
 // distillAll returns the rows by document id and the summed usage. Failed
-// batches are logged and their documents are simply absent from the result.
+// batches are logged and their documents are simply absent from the result. A
+// document the helper left out of an answer it did give is asked for once more,
+// in a smaller batch.
 func (r *agentRetriever) distillAll(ctx context.Context, question string, fields []ai.SurveyField, docs []ai.DistillDoc, progress func(done int)) (map[string]ai.DistillRow, ai.Usage) {
 	batches := packDistillBatches(docs, helperBatchBytes, helperBatchDocs)
+	run := &distillRun{r: r, question: question, fields: fields, progress: progress, rows: make(map[string]ai.DistillRow, len(docs))}
+	run.pass(ctx, batches, false)
 
-	var (
-		mu    sync.Mutex
-		rows  = make(map[string]ai.DistillRow, len(docs))
-		usage ai.Usage
-		done  int
-		wg    sync.WaitGroup
-		sem   = make(chan struct{}, helperConcurrency)
-	)
-	for _, batch := range batches {
-		if ctx.Err() != nil {
-			break
+	if left := run.skipped; len(left) > 0 && ctx.Err() == nil {
+		r.app.Logger().Warn("deep search helper skipped documents; asking again", "documents", len(left))
+		run.failed = false
+		run.pass(ctx, packDistillBatches(left, helperBatchBytes, helperRetryDocs), true)
+		if progress != nil && run.done < len(docs) {
+			progress(len(docs))
 		}
-		wg.Add(1)
-		sem <- struct{}{}
-		go func(batch []ai.DistillDoc) {
-			defer wg.Done()
-			defer func() { <-sem }()
-			result, err := r.helper.Distill(ctx, ai.DistillRequest{Question: question, Fields: fields, Docs: batch})
-			mu.Lock()
-			defer mu.Unlock()
-			usage.Add(result.Usage)
-			done += len(batch)
-			if err != nil {
-				r.app.Logger().Warn("deep search helper batch failed; passing documents through",
-					"documents", len(batch),
-					slog.Any("error", err),
-				)
-			} else {
-				for _, row := range result.Rows {
-					rows[row.ID] = row
-				}
-			}
-			if progress != nil {
-				progress(done)
-			}
-		}(batch)
 	}
-	wg.Wait()
 
 	r.app.Logger().Info("deep search helper run",
 		"documents", len(docs),
 		"batches", len(batches),
-		"rows", len(rows),
-		"prompt_tokens", usage.Prompt,
-		"cached_tokens", usage.Cached,
-		"completion_tokens", usage.Completion,
+		"rows", len(run.rows),
+		"prompt_tokens", run.usage.Prompt,
+		"cached_tokens", run.usage.Cached,
+		"completion_tokens", run.usage.Completion,
 	)
-	return rows, usage
+	return run.rows, run.usage
+}
+
+// pass sends the batches, helperConcurrency at a time. A retry starts no
+// further call once one has failed: a helper that is down costs each call its
+// whole timeout.
+func (run *distillRun) pass(ctx context.Context, batches [][]ai.DistillDoc, retry bool) {
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	sem := make(chan struct{}, helperConcurrency)
+	for _, batch := range batches {
+		sem <- struct{}{}
+		if ctx.Err() != nil || (retry && run.hasFailed()) {
+			return
+		}
+		wg.Go(func() {
+			defer func() { <-sem }()
+			result, err := run.r.helper.Distill(ctx, ai.DistillRequest{Question: run.question, Fields: run.fields, Docs: batch})
+			run.add(batch, result, err, retry)
+		})
+	}
+}
+
+func (run *distillRun) hasFailed() bool {
+	run.mu.Lock()
+	defer run.mu.Unlock()
+	return run.failed
+}
+
+func (run *distillRun) add(batch []ai.DistillDoc, result ai.DistillResult, err error, retry bool) {
+	run.mu.Lock()
+	defer run.mu.Unlock()
+	run.usage.Add(result.Usage)
+	run.done += len(batch)
+	if err != nil {
+		run.failed = true
+		run.r.app.Logger().Warn("deep search helper batch failed; passing documents through",
+			"documents", len(batch),
+			slog.Any("error", err),
+		)
+	} else {
+		for _, row := range result.Rows {
+			run.rows[row.ID] = row
+		}
+		for _, doc := range batch {
+			if _, ok := run.rows[doc.ID]; !ok && !retry {
+				run.skipped = append(run.skipped, doc)
+				run.done--
+			}
+		}
+	}
+	if run.progress != nil {
+		run.progress(run.done)
+	}
 }
 
 // packDistillBatches keeps each call under budgetBytes and maxDocs; a single

@@ -3,6 +3,7 @@ package strutil
 
 import (
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -32,6 +33,14 @@ func Truncate(s string, maxBytes int) string {
 		cut--
 	}
 	return s[:cut]
+}
+
+// HasCJK reports whether s has a letter of a script that writes words in one or
+// two characters, which a minimum word length would throw away.
+func HasCJK(s string) bool {
+	return strings.ContainsFunc(s, func(r rune) bool {
+		return unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Hangul)
+	})
 }
 
 // TruncateRunes trims s and shortens it to maxRunes runes, appending an ellipsis

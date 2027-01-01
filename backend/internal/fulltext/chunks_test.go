@@ -549,6 +549,11 @@ func TestChunkSearchUsesLibraryOwnersWithoutSharingExplicitOwnersLibraries(t *te
 			t.Fatalf("document filter ignored: %v", hits)
 		}
 		q.DocumentIDs = nil
+		q.ExcludeDocumentIDs = []string{"library"}
+		if hits := searchChunks(t, idx, q); len(hits) != 2 || hits[0].DocumentID == "library" || hits[1].DocumentID == "library" {
+			t.Fatalf("excluded document found: %v", hits)
+		}
+		q.ExcludeDocumentIDs = nil
 		q.SharedOwnerIDs = nil
 		if hits := searchChunks(t, idx, q); len(hits) != 2 {
 			t.Fatalf("library revocation ignored: %v", hits)

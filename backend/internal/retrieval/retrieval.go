@@ -30,7 +30,9 @@ type ChunkQuery struct {
 	SharedDocumentIDs []string
 	SharedOwnerIDs    []string
 	DocumentIDs       []string
-	K                 int
+	// ExcludeDocumentIDs leaves these documents' chunks out.
+	ExcludeDocumentIDs []string
+	K                  int
 }
 
 // Nil is a valid ChunkSearcher everywhere one is held: the dense path is

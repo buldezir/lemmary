@@ -22,9 +22,11 @@ type ToolCall struct {
 // is the whole array, tool calls and results included, so a follow-up turn
 // replays the work rather than repeating it.
 type ThreadMessage struct {
-	Role    string     `json:"role"`
-	Content string     `json:"content"`
-	Calls   []ToolCall `json:"tool_calls,omitempty"`
+	Role    string `json:"role"`
+	Content string `json:"content"`
+	// Note is sent after a question's text and is no part of it: see TurnNote.
+	Note  string     `json:"note,omitempty"`
+	Calls []ToolCall `json:"tool_calls,omitempty"`
 	// CallID is set on a tool result and names the call it answers.
 	CallID string `json:"tool_call_id,omitempty"`
 }
@@ -38,7 +40,7 @@ func (m ThreadMessage) Param() (openai.ChatCompletionMessageParamUnion, bool) {
 	case "system":
 		return openai.SystemMessage(m.Content), true
 	case "user":
-		return openai.UserMessage(m.Content), true
+		return openai.UserMessage(m.Content + m.Note), true
 	case "tool":
 		// A tool result with no call to answer is the DSML dialect's: those
 		// models put their calls in prose, and the results go back as an
@@ -81,7 +83,7 @@ func (m ThreadMessage) Param() (openai.ChatCompletionMessageParamUnion, bool) {
 // Size is what the message costs the context meter, counted the same way for a
 // stored message as for one the loop just built.
 func (m ThreadMessage) Size() int {
-	size := len(m.Content)
+	size := len(m.Content) + len(m.Note)
 	for _, call := range m.Calls {
 		size += len(call.Name) + len(call.Arguments)
 	}
