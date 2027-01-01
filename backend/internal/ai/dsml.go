@@ -125,9 +125,13 @@ func stripDSMLMarkup(content string) string {
 	return strings.TrimSpace(cleaned)
 }
 
-func formatDSMLToolResults(results []toolExecResult) string {
+func formatDSMLToolResults(results []toolExecResult, mayCallAgain bool) string {
 	var b strings.Builder
-	b.WriteString("Tool results are below. Now answer the user in natural language only. Do not call tools again. Do not output DSML.\n")
+	if mayCallAgain {
+		b.WriteString("Tool results are below. Answer the user in natural language only, or call tools once more if something is missing.\n")
+	} else {
+		b.WriteString("Tool results are below. Now answer the user in natural language only. Do not call tools again. Do not output DSML.\n")
+	}
 	for _, r := range results {
 		fmt.Fprintf(&b, "\n<tool_result name=%q id=%q>\n%s\n</tool_result>\n", r.Name, r.ID, r.Content)
 	}

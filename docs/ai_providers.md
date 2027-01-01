@@ -194,7 +194,7 @@ address, an invoice number) rather than only the subject of the question.
 Fetching runs on the provider's side as well, so the pages you read see their
 address rather than yours.
 
-Plain **Search** mode is untouched: it is one round against the archive that
+Plain **Search** mode is untouched: it is a round or two against the archive that
 renders a list of cards, and there is nowhere in that to put a web result.
 
 | Variable | Default | Description |

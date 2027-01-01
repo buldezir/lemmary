@@ -132,8 +132,9 @@ func (r *agentRetriever) surveyDocuments(ctx context.Context, ids []string, ques
 	return docs, hits
 }
 
-// surveyCandidates takes the given ids, or the fused ranking for the query, cut
-// to limit. candidates is how many there were before the cut.
+// surveyCandidates takes the given ids, the fused ranking for the query, or with
+// neither everything the filters match, cut to limit. candidates is how many
+// there were before the cut.
 func (r *agentRetriever) surveyCandidates(ctx context.Context, args ai.SurveyArgs, limit int) ([]string, int, error) {
 	if len(args.IDs) > 0 {
 		ids := r.inScope(args.IDs)
@@ -143,21 +144,20 @@ func (r *agentRetriever) surveyCandidates(ctx context.Context, args ai.SurveyArg
 		}
 		return ids, total, nil
 	}
-	query := strings.TrimSpace(args.Query)
-	if query == "" {
-		return nil, 0, fmt.Errorf("query or ids is required")
-	}
-	if r.idx == nil || !r.idx.Ready() {
-		return nil, 0, fmt.Errorf("search index is not ready")
-	}
 	ftQuery, unresolved, err := r.resolveFilters(args.SearchArgs())
 	if err != nil {
 		return nil, 0, err
 	}
 	if len(unresolved) > 0 {
-		return nil, 0, fmt.Errorf("no such %s", strings.Join(unresolved, "; "))
+		return nil, 0, r.unresolvedError(args.SearchArgs(), ftQuery, unresolved)
 	}
-	cands, err := r.candidates(ctx, ftQuery, query, limit)
+	if ftQuery.Text == "" {
+		return r.filtered(ctx, ftQuery, limit)
+	}
+	if r.idx == nil || !r.idx.Ready() {
+		return nil, 0, fmt.Errorf("search index is not ready")
+	}
+	cands, err := r.candidates(ctx, ftQuery, ftQuery.Text, limit)
 	if err != nil {
 		return nil, 0, err
 	}

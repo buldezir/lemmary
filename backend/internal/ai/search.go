@@ -21,9 +21,9 @@ import (
 
 const (
 	// maxSearchToolRounds is the whole of Search mode: expand the request into
-	// keywords, run the lookups, answer. Questions that need more belong in
-	// Research mode.
-	maxSearchToolRounds = 1
+	// keywords, run the lookups, look once more for what they missed, answer.
+	// Questions that need more belong in Research mode.
+	maxSearchToolRounds = 2
 )
 
 // Passage is a verbatim slice of a document's text, quoted by a search hit.
@@ -60,9 +60,23 @@ type SearchDocumentsArgs struct {
 	DocumentType  string   `json:"document_type,omitempty"`
 	Correspondent string   `json:"correspondent,omitempty"`
 	Tags          []string `json:"tags,omitempty"`
+	// Undated keeps only documents without a date, and overrides the dates.
+	Undated bool `json:"undated,omitempty"`
 	// Limit is still decoded because models emit it from the old "1-20" tool
 	// schema, and ignored by the retriever.
 	Limit int `json:"limit,omitempty"`
+}
+
+// label is what a progress line says was searched for.
+func (a SearchDocumentsArgs) label() string {
+	if query := strings.TrimSpace(a.Query); query != "" {
+		return query
+	}
+	parts := append([]string{a.Correspondent, a.DocumentType}, a.Tags...)
+	if !a.Undated && (a.DateFrom != "" || a.DateTo != "") {
+		parts = append(parts, strings.TrimSpace(a.DateFrom+" – "+a.DateTo))
+	}
+	return strings.Join(slices.DeleteFunc(parts, func(part string) bool { return strings.TrimSpace(part) == "" }), ", ")
 }
 
 // decodeSearchArgs coerces scalar-kind mismatches (a numeric query, a
@@ -84,6 +98,7 @@ func decodeSearchArgs(data string) (SearchDocumentsArgs, error) {
 		DocumentType:  coerceString(raw["document_type"]),
 		Correspondent: coerceString(raw["correspondent"]),
 		Tags:          coerceStringSlice(raw["tags"]),
+		Undated:       coerceBool(raw["undated"]),
 		Limit:         coerceInt(raw["limit"]),
 	}, nil
 }
@@ -149,8 +164,8 @@ type SearchOptions struct {
 	Count DocumentCounter
 }
 
-// Searcher answers from what a search turns up, in one round with no tools
-// beyond the search itself, and stores nothing between turns.
+// Searcher answers from what a search or two turns up, with no tools beyond
+// searching and counting, and stores nothing between turns.
 type Searcher interface {
 	// Search finds documents and answers from their metadata and snippets.
 	Search(ctx context.Context, messages []ChatMessage, availableTags []string, search DocumentSearcher, opts SearchOptions) (reply string, hits []DocumentHit, err error)
@@ -258,12 +273,16 @@ func (a *openAISearchAgent) Search(ctx context.Context, messages []ChatMessage, 
 				result := a.executeToolCall(ctx, search, opts.Count, call.ID, call.Name, call.Arguments, &allHits, seenIDs)
 				results = append(results, result)
 			}
-			apiMessages = append(apiMessages, openai.UserMessage(formatDSMLToolResults(results)+searchLinkRule))
+			apiMessages = append(apiMessages, openai.UserMessage(formatDSMLToolResults(results, round+1 < maxRounds)+searchLinkRule))
 		}
 	}
 
 	return finalizeSearchReply("", allHits), allHits, nil
 }
+
+// filterRules are the two ways a filter loses documents without saying so.
+const filterRules = `When the filters alone say which documents are meant -- everything from one correspondent, a whole year -- leave query out, and every document they match counts, whatever its wording.
+A date range leaves out documents that have no date. A result says how many; call again with undated set when they may matter.`
 
 // searchLinkRule goes on the turn that answers as well as in the system
 // prompt: the cards follow the links, and an answer naming documents in prose
@@ -286,17 +305,25 @@ func citedFirst(reply string, hits, prior []DocumentHit) (string, []DocumentHit)
 		}
 	}
 	reply = validateCitations(reply, byID)
+	return reply, linkedFirst(reply, hits, byID)
+}
+
+// linkedFirst is hits with the documents reply links moved to the front, taken
+// from byID, which may hold more than hits.
+func linkedFirst(reply string, hits []DocumentHit, byID map[string]DocumentHit) []DocumentHit {
 	cited := LinkedDocumentIDs(reply)
 	out := make([]DocumentHit, 0, len(hits)+len(cited))
 	for _, id := range cited {
-		out = append(out, byID[id])
+		if hit, ok := byID[id]; ok {
+			out = append(out, hit)
+		}
 	}
 	for _, hit := range hits {
 		if !slices.Contains(cited, hit.ID) {
 			out = append(out, hit)
 		}
 	}
-	return reply, out
+	return out
 }
 
 func searchConversation(systemPrompt string, messages []ChatMessage) ([]openai.ChatCompletionMessageParamUnion, error) {
@@ -540,7 +567,7 @@ func (a *openAISearchAgent) executeToolCall(
 		*allHits = append(*allHits, hit)
 	}
 
-	content, err := encodeSearchResults(hits)
+	content, err := encodeSearchResults(ctx, args, hits, count)
 	if err != nil {
 		return toolExecResult{
 			ID:      callID,
@@ -583,8 +610,9 @@ When filtering by tags, use exact names from the available archive tags list bel
 If nothing relevant is found, say so clearly and suggest alternative search terms.
 Be concise. ` + answerLanguageRule + `
 Never output tool markup, DSML tags, or raw function-call XML in your final answer — only natural language and document links.
-You have one round of tool calls: gather everything you need with search_documents, then answer.
-A search result is a capped page, not the archive. For how-many questions also call count_documents in that same round, filtering by correspondent or tags rather than by a guessed type name.
+You have at most two rounds of tool calls. Make every call you need in the first. Use the second only when the first missed something: a filter that matched nothing, a passage that stops short of the answer, a better search term found in a result. Otherwise answer straight away.
+A search result is a capped page, not the archive. For how-many questions also call count_documents in the first round, filtering by correspondent or tags rather than by a guessed type name.
+` + filterRules + `
 Each result carries verbatim passages from the document. When a passage literally contains the answer, give it directly and cite the document.
 A result's fields are the values of custom fields set on the document, such as a note or a number. They count as much as a passage: quote them directly.
 When answering would need more of a document than the passages and fields show, say what you found and suggest Research mode, which reads the documents.
@@ -669,7 +697,7 @@ func searchDocumentsTools() []openai.ChatCompletionToolUnionParam {
 				"properties": map[string]any{
 					"query": map[string]any{
 						"type": "string",
-						"description": "What to look for, as keywords or a short phrase. " +
+						"description": "What to look for, as keywords or a short phrase. Leave it out to list what the filters match, newest first. " +
 							"Matched against titles, summaries, custom field values and OCR text; not every word has to occur, so describe the thing rather than guessing its exact wording.",
 					},
 					"date_from": map[string]any{
@@ -693,8 +721,11 @@ func searchDocumentsTools() []openai.ChatCompletionToolUnionParam {
 						"items":       map[string]any{"type": "string"},
 						"description": "Optional tag name filters. Use exact names from the available archive tags list. Matches documents that have any of these tags.",
 					},
+					"undated": map[string]any{
+						"type":        "boolean",
+						"description": "Only documents that have no date, which date_from and date_to leave out. Use it instead of them.",
+					},
 				},
-				"required": []string{"query"},
 			},
 		},
 	)}

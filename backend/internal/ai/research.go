@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 
 	"lemmary/backend/internal/aiprovider"
@@ -175,8 +176,9 @@ type researchState struct {
 	// new question is progress even though the document itself is not new.
 	readParts map[string]struct{}
 	ran       map[string]struct{}
-	// prior holds documents carried in from earlier turns, by id. They are
-	// readable but are not this turn's results until the answer cites one.
+	// prior holds documents known by id that are not this turn's results until
+	// the answer cites one: those of earlier turns, and those a survey found
+	// irrelevant.
 	prior map[string]DocumentHit
 	// question is the user's latest message, handed to every read so a
 	// document read without a focus is still read for something.
@@ -287,7 +289,7 @@ func (a *openAISearchAgent) Research(ctx context.Context, req ResearchRequest, e
 	)
 
 	reply = state.artifacts.Embed(validateCitations(reply, state.seenIDs))
-	state.adoptCitedPrior(reply)
+	state.leadWithCited(reply)
 	if strings.TrimSpace(reply) == "" {
 		reply = synthesizeSearchReply(state.hits)
 		// A synthesized list of hits is a complete answer of its own kind, and
@@ -436,7 +438,7 @@ func (a *openAISearchAgent) runDSMLResearchCalls(ctx context.Context, run *resea
 		progressed = progressed || advanced
 		results = append(results, result)
 	}
-	formatted := formatDSMLToolResults(results)
+	formatted := formatDSMLToolResults(results, false)
 	// Stored as a tool row with no call id; ThreadMessage.Param turns
 	// it back into the user message this dialect expects.
 	run.add(ThreadMessage{Role: "tool", Content: formatted}, openai.UserMessage(formatted))
@@ -573,11 +575,11 @@ func (a *openAISearchAgent) runSearchTool(
 		return toolExecResult{ID: callID, Name: name, Content: repeat}, false
 	}
 
-	emit(ResearchEvent{Type: "step", Kind: "search", Status: "start", Query: strings.TrimSpace(args.Query)})
+	emit(ResearchEvent{Type: "step", Kind: "search", Status: "start", Query: args.label()})
 
 	hits, err := req.Search(ctx, args)
 	if err != nil {
-		emit(ResearchEvent{Type: "step", Kind: "search", Status: "done", Query: strings.TrimSpace(args.Query)})
+		emit(ResearchEvent{Type: "step", Kind: "search", Status: "done", Query: args.label()})
 		return toolExecResult{ID: callID, Name: name, Content: fmt.Sprintf(`{"error":%q}`, err.Error())}, false
 	}
 
@@ -599,11 +601,11 @@ func (a *openAISearchAgent) runSearchTool(
 		Type:   "step",
 		Kind:   "search",
 		Status: "done",
-		Query:  strings.TrimSpace(args.Query),
+		Query:  args.label(),
 		Count:  len(hits),
 	})
 
-	content, err := encodeSearchResults(hits)
+	content, err := encodeSearchResults(ctx, args, hits, req.Count)
 	if err != nil {
 		return toolExecResult{ID: callID, Name: name, Content: `{"error":"failed to encode search results"}`}, false
 	}
@@ -644,9 +646,17 @@ func toolSearchHits(hits []DocumentHit) []toolSearchHit {
 // nothing is sliced: the only limit on how much a run may gather is the one the
 // provider enforces, and a payload trimmed to a guessed window cost the model
 // documents it could then never ask about.
-func encodeSearchResults(hits []DocumentHit) (string, error) {
+func encodeSearchResults(ctx context.Context, args SearchDocumentsArgs, hits []DocumentHit, count DocumentCounter) (string, error) {
 	payload := map[string]any{"count": len(hits), "documents": toolSearchHits(hits)}
-	if len(hits) >= cappedHits {
+	counted := filterCount(ctx, args, count)
+	noteUndated(payload, counted)
+	switch {
+	case strings.TrimSpace(args.Query) == "":
+		if counted.Count > len(hits) {
+			payload["total"] = counted.Count
+			payload["note"] = "only the newest matches are listed; narrow the filters or the dates to see the others"
+		}
+	case len(hits) >= cappedHits:
 		payload["note"] = "only the best matches are listed, so count is not how many documents exist; the last ones may be unrelated"
 	}
 	encoded, err := json.Marshal(payload)
@@ -754,31 +764,15 @@ func (state *researchState) seedPrior(docs []DocumentHit) {
 	}
 }
 
-// adoptCitedPrior promotes an earlier turn's document into this turn's results
-// once the answer has cited it, so the citation resolves to a card the user can
-// click. Called after validateCitations.
-func (state *researchState) adoptCitedPrior(reply string) {
-	if len(state.prior) == 0 {
-		return
-	}
-	inHits := make(map[string]struct{}, len(state.hits))
+// leadWithCited puts the documents the answer links first, a prior one
+// included, so the cap on stored hits never drops what the answer is about and
+// a follow-up can read it. Called after validateCitations.
+func (state *researchState) leadWithCited(reply string) {
+	byID := maps.Clone(state.prior)
 	for _, hit := range state.hits {
-		inHits[hit.ID] = struct{}{}
+		byID[hit.ID] = hit
 	}
-	for _, match := range citationPattern.FindAllStringSubmatch(reply, -1) {
-		if len(match) != 3 {
-			continue
-		}
-		doc, ok := state.prior[match[2]]
-		if !ok {
-			continue
-		}
-		if _, dup := inHits[doc.ID]; dup {
-			continue
-		}
-		inHits[doc.ID] = struct{}{}
-		state.hits = append(state.hits, doc)
-	}
+	state.hits = linkedFirst(reply, state.hits, byID)
 }
 
 // claimCall suppresses an identical tool call the run has already made, so a
@@ -987,6 +981,7 @@ A document's fields, on search results and reads, are the values of custom field
 A long document is returned as an excerpt around a focus, with gaps marked by …; without a focus of your own the user's question is used. Pass focus to steer the excerpt toward what you need.
 A read of many documents, or of a lot of text, comes back distilled: for each document, notes on what it says about the focus and verbatim quotes, instead of the text itself. Cite distilled documents as you would any other.
 Documents cited earlier in this conversation can be read by id straight away; you do not have to search for them again.
+` + filterRules + `
 For a question about many documents at once -- a topic, everything from one correspondent, a total over a year -- use survey_documents once with the question and the fields you need instead of reading documents one by one. Its rows and totals are evidence you may cite.
 For how-many or distribution questions call count_documents with the filters instead of counting search results: a search result is a capped page, not the archive.
 There is no limit on how many searches or reads you may make. Once you have enough evidence, stop calling tools and reply with the single word READY, nothing else: you are then asked for the answer in a separate message, and anything more you write here is thrown away.

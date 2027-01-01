@@ -19,8 +19,8 @@ import (
 // returns a row per document; count_documents asks the index and the database
 // and returns a number.
 
-// SurveyArgs is one survey_documents call after validation. Either IDs or
-// Query selects the documents; Question is what the helper reads them for.
+// SurveyArgs is one survey_documents call after validation. IDs, Query or the
+// filters alone select the documents; Question is what the helper reads them for.
 type SurveyArgs struct {
 	Query         string        `json:"query,omitempty"`
 	DateFrom      string        `json:"date_from,omitempty"`
@@ -28,6 +28,7 @@ type SurveyArgs struct {
 	DocumentType  string        `json:"document_type,omitempty"`
 	Correspondent string        `json:"correspondent,omitempty"`
 	Tags          []string      `json:"tags,omitempty"`
+	Undated       bool          `json:"undated,omitempty"`
 	IDs           []string      `json:"ids,omitempty"`
 	Question      string        `json:"question"`
 	Fields        []SurveyField `json:"fields,omitempty"`
@@ -44,6 +45,7 @@ func (a SurveyArgs) SearchArgs() SearchDocumentsArgs {
 		DocumentType:  a.DocumentType,
 		Correspondent: a.Correspondent,
 		Tags:          a.Tags,
+		Undated:       a.Undated,
 	}
 }
 
@@ -101,6 +103,7 @@ type CountArgs struct {
 	DocumentType  string   `json:"document_type,omitempty"`
 	Correspondent string   `json:"correspondent,omitempty"`
 	Tags          []string `json:"tags,omitempty"`
+	Undated       bool     `json:"undated,omitempty"`
 	// GroupBy is one of document_type, correspondent, year, month, tag.
 	GroupBy string `json:"group_by,omitempty"`
 }
@@ -113,6 +116,7 @@ func (a CountArgs) SearchArgs() SearchDocumentsArgs {
 		DocumentType:  a.DocumentType,
 		Correspondent: a.Correspondent,
 		Tags:          a.Tags,
+		Undated:       a.Undated,
 	}
 }
 
@@ -131,6 +135,11 @@ type CountResult struct {
 	// tag. A count of zero with a name here means "no such thing", not "none
 	// of them".
 	Unresolved []string `json:"unresolved_filters,omitempty"`
+	// Hint lists the existing names closest to the unresolved ones.
+	Hint string `json:"hint,omitempty"`
+	// UndatedLeftOut is how many documents a date range left out for having
+	// no date, though everything else matched.
+	UndatedLeftOut int `json:"undated_left_out,omitempty"`
 	// Approximate marks grouped counts over a query whose matches exceeded
 	// what could be enumerated.
 	Approximate bool `json:"approximate,omitempty"`
@@ -167,7 +176,7 @@ func surveyDocumentsTool() openai.ChatCompletionToolUnionParam {
 				},
 				"query": map[string]any{
 					"type":        "string",
-					"description": "Search terms selecting the documents to survey, with the same filters as search_documents. Either query or ids is required.",
+					"description": "Search terms selecting the documents to survey, with the same filters as search_documents. Leave it out to survey every document the filters match.",
 				},
 				"ids": map[string]any{
 					"type":        "array",
@@ -183,6 +192,7 @@ func surveyDocumentsTool() openai.ChatCompletionToolUnionParam {
 					"items":       map[string]any{"type": "string"},
 					"description": "Exact tag names; documents with any of them match.",
 				},
+				"undated": map[string]any{"type": "boolean", "description": "Only documents that have no date, which date_from and date_to leave out. Use it instead of them."},
 				"fields": map[string]any{
 					"type": "array",
 					"items": map[string]any{
@@ -225,6 +235,7 @@ func countDocumentsTool() openai.ChatCompletionToolUnionParam {
 					"items":       map[string]any{"type": "string"},
 					"description": "Exact tag names; documents with any of them match.",
 				},
+				"undated": map[string]any{"type": "boolean", "description": "Only documents that have no date, which date_from and date_to leave out. Use it instead of them."},
 				"group_by": map[string]any{
 					"type":        "string",
 					"enum":        ValidGroupBy,
@@ -259,6 +270,7 @@ func decodeSurveyArgs(data string) (SurveyArgs, error) {
 		DocumentType:  coerceString(raw["document_type"]),
 		Correspondent: coerceString(raw["correspondent"]),
 		Tags:          coerceStringSlice(raw["tags"]),
+		Undated:       coerceBool(raw["undated"]),
 		IDs:           normalizeIDs(coerceStringSlice(raw["ids"])),
 		Question:      coerceString(raw["question"]),
 		MaxDocuments:  coerceInt(raw["max_documents"]),
@@ -316,6 +328,7 @@ func decodeCountArgs(data string) (CountArgs, error) {
 		DocumentType:  coerceString(raw["document_type"]),
 		Correspondent: coerceString(raw["correspondent"]),
 		Tags:          coerceStringSlice(raw["tags"]),
+		Undated:       coerceBool(raw["undated"]),
 		GroupBy:       strings.ToLower(strings.TrimSpace(coerceString(raw["group_by"]))),
 	}, nil
 }
@@ -353,8 +366,6 @@ func (a *openAISearchAgent) runSurveyTool(
 		if len(args.IDs) == 0 {
 			return toolExecResult{ID: callID, Name: name, Content: `{"error":"no surveyable ids","hint":"pass ids returned by search_documents in this conversation, or a query"}`}, false
 		}
-	} else if args.Query == "" {
-		return toolExecResult{ID: callID, Name: name, Content: `{"error":"query or ids is required"}`}, false
 	}
 
 	if args.MaxDocuments <= 0 {
@@ -386,7 +397,11 @@ func (a *openAISearchAgent) runSurveyTool(
 
 	emit(ResearchEvent{Type: "step", Kind: "survey", Status: "done", Query: label, Count: result.Surveyed})
 
-	encoded, err := json.Marshal(surveyPayload(args.Question, result, unknown))
+	payload := surveyPayload(args.Question, result, unknown)
+	if len(args.IDs) == 0 {
+		noteUndated(payload, filterCount(ctx, args.SearchArgs(), req.Count))
+	}
+	encoded, err := json.Marshal(payload)
 	if err != nil {
 		return toolExecResult{ID: callID, Name: name, Content: `{"error":"failed to encode survey"}`}, false
 	}
@@ -408,6 +423,9 @@ func (state *researchState) adoptSurvey(result SurveyResult) int {
 			state.seenIDs[row.ID] = struct{}{}
 			newDocs++
 		}
+		if _, known := state.prior[row.ID]; !known && !row.Relevant {
+			state.prior[row.ID] = DocumentHit{ID: row.ID, Title: row.Title, DocumentDate: row.DocumentDate}
+		}
 	}
 	inHits := make(map[string]struct{}, len(state.hits))
 	for _, hit := range state.hits {
@@ -421,6 +439,36 @@ func (state *researchState) adoptSurvey(result SurveyResult) int {
 		state.hits = append(state.hits, hit)
 	}
 	return newDocs
+}
+
+// filterCount is what the filters of a search match without its query, for the
+// two things a result cannot show: how long a listing really is, and what a
+// date range left out. Zero when counting is unavailable: both are notes beside
+// the result.
+func filterCount(ctx context.Context, args SearchDocumentsArgs, count DocumentCounter) CountResult {
+	dated := !args.Undated && (args.DateFrom != "" || args.DateTo != "")
+	if count == nil || (!dated && strings.TrimSpace(args.Query) != "") {
+		return CountResult{}
+	}
+	counted, err := count(ctx, CountArgs{
+		DateFrom:      args.DateFrom,
+		DateTo:        args.DateTo,
+		DocumentType:  args.DocumentType,
+		Correspondent: args.Correspondent,
+		Tags:          args.Tags,
+		Undated:       args.Undated,
+	})
+	if err != nil {
+		return CountResult{}
+	}
+	return counted
+}
+
+func noteUndated(payload map[string]any, counted CountResult) {
+	if counted.UndatedLeftOut > 0 {
+		payload["undated_left_out"] = counted.UndatedLeftOut
+		payload["undated_hint"] = "these fit the other filters but have no date; call again with undated set, and no dates, to see them"
+	}
 }
 
 func surveyPayload(question string, result SurveyResult, unknown []string) map[string]any {

@@ -850,7 +850,7 @@ func TestResearchAnswerCompletesNormally(t *testing.T) {
 func TestEncodeSearchResultsKeepsEveryDocument(t *testing.T) {
 	t.Parallel()
 	hits := hitsFor("doc1", "doc2", "doc3", "doc4", "doc5")
-	content, err := encodeSearchResults(hits)
+	content, err := encodeSearchResults(context.Background(), SearchDocumentsArgs{Query: "invoice"}, hits, nil)
 	if err != nil {
 		t.Fatalf("encodeSearchResults: %v", err)
 	}
@@ -936,7 +936,7 @@ func TestEncodeSearchResultsDropsTheSnippetBesidePassages(t *testing.T) {
 
 func mustEncode(t *testing.T, hits []DocumentHit) string {
 	t.Helper()
-	content, err := encodeSearchResults(hits)
+	content, err := encodeSearchResults(context.Background(), SearchDocumentsArgs{Query: "invoice"}, hits, nil)
 	if err != nil {
 		t.Fatalf("encodeSearchResults: %v", err)
 	}

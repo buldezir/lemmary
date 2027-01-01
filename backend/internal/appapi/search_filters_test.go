@@ -196,6 +196,197 @@ func TestPossibleDuplicatesHideBehindAReachableOriginal(t *testing.T) {
 	}
 }
 
+func makeDocument(t *testing.T, app core.App, owner, text string, fields map[string]any) *core.Record {
+	t.Helper()
+	document := makeQueueDocument(t, app, owner, models.DocStatusCompleted, text)
+	for name, value := range fields {
+		document.Set(name, value)
+	}
+	if err := app.Save(document); err != nil {
+		t.Fatal(err)
+	}
+	return document
+}
+
+func indexWithFilters(t *testing.T, app core.App, docs ...*core.Record) *fulltext.Index {
+	t.Helper()
+	idx := openIndex(t)
+	for _, doc := range docs {
+		if err := idx.Put(doc.Id, fulltext.Build(app, doc)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return idx
+}
+
+func hitIDs(hits []ai.DocumentHit) []string {
+	ids := []string{}
+	for _, hit := range hits {
+		ids = append(ids, hit.ID)
+	}
+	return ids
+}
+
+// An original stands for its copy only in an answer it is itself part of.
+func TestACopyIsFoundWhenItsOriginalDoesNotMatch(t *testing.T) {
+	app := bootQueueApp(t)
+	owner := makeQueueUser(t, app, "owner@example.com")
+	original := makeDocument(t, app, owner, "insurance prernium", nil)
+	copied := makeDocument(t, app, owner, "insurance premium", map[string]any{"duplicate_of": original.Id, "document_date": "2025-03-01"})
+	r := &agentRetriever{app: app, userID: owner, idx: indexWithFilters(t, app, original, copied), helper: &fakeHelper{}}
+	ctx := context.Background()
+
+	for name, tc := range map[string]struct {
+		args ai.SearchDocumentsArgs
+		want string
+	}{
+		"both match":                      {ai.SearchDocumentsArgs{Query: "insurance"}, original.Id},
+		"only the copy has the word":      {ai.SearchDocumentsArgs{Query: "premium"}, copied.Id},
+		"only the copy has the date":      {ai.SearchDocumentsArgs{Query: "insurance", DateFrom: "2025-01-01"}, copied.Id},
+		"the date alone":                  {ai.SearchDocumentsArgs{DateFrom: "2025-01-01"}, copied.Id},
+		"only the original has no date":   {ai.SearchDocumentsArgs{Undated: true}, original.Id},
+		"undated, whatever the dates say": {ai.SearchDocumentsArgs{Undated: true, DateFrom: "2025-01-01"}, original.Id},
+		"only the original has the typo":  {ai.SearchDocumentsArgs{Query: "prernium"}, original.Id},
+	} {
+		hits, err := r.search(ctx, tc.args)
+		if err != nil || !slices.Equal(hitIDs(hits), []string{tc.want}) {
+			t.Errorf("%s: search = %v, %v, want %s", name, hitIDs(hits), err, tc.want)
+		}
+		counted, err := r.count(ctx, ai.CountArgs{Query: tc.args.Query, DateFrom: tc.args.DateFrom, Undated: tc.args.Undated})
+		if err != nil || counted.Count != 1 {
+			t.Errorf("%s: count = %+v, %v, want 1", name, counted, err)
+		}
+		surveyed, err := r.survey(ctx, ai.SurveyArgs{Query: tc.args.Query, DateFrom: tc.args.DateFrom, Undated: tc.args.Undated, Question: "premium?"}, nil)
+		if err != nil || surveyed.Candidates != 1 || len(surveyed.Rows) != 1 || surveyed.Rows[0].ID != tc.want {
+			t.Errorf("%s: survey = %+v, %v, want %s", name, surveyed, err, tc.want)
+		}
+	}
+}
+
+// The original is checked the way the archive is searched: one that only a wider
+// match would reach is not in the answer, so its copy has to be.
+func TestACopyIsNotHiddenByAWiderMatchOfItsOriginal(t *testing.T) {
+	app := bootQueueApp(t)
+	owner := makeQueueUser(t, app, "owner@example.com")
+	original := makeDocument(t, app, owner, "insurance premiums", nil)
+	copied := makeDocument(t, app, owner, "insurance premium", map[string]any{"duplicate_of": original.Id})
+	other := makeDocument(t, app, owner, "premium", nil)
+	r := &agentRetriever{app: app, userID: owner, idx: indexWithFilters(t, app, original, copied, other)}
+
+	counted, err := r.count(context.Background(), ai.CountArgs{Query: "premium"})
+	if err != nil || counted.Count != 2 {
+		t.Errorf("count = %+v, %v, want the copy and the other document", counted, err)
+	}
+	hits, err := r.search(context.Background(), ai.SearchDocumentsArgs{Query: "premium"})
+	if err != nil || len(hits) != 2 || !slices.Contains(hitIDs(hits), copied.Id) {
+		t.Errorf("hits = %v, %v, want the copy and the other document", hitIDs(hits), err)
+	}
+}
+
+// Copies are left out before the index fills its page, not after.
+func TestCopiesDoNotCrowdOutOtherDocuments(t *testing.T) {
+	app := bootQueueApp(t)
+	owner := makeQueueUser(t, app, "owner@example.com")
+	original := makeDocument(t, app, owner, "insurance", nil)
+	longer := makeDocument(t, app, owner, "insurance "+strings.Repeat("and many other words ", 50), nil)
+	idx := indexWithFilters(t, app, original, longer)
+	documents, err := app.FindCollectionByNameOrId("documents")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range fulltext.MaxSearchLimit {
+		id := fmt.Sprintf("copy%011d", i)
+		if _, err := app.DB().Insert(documents.Name, map[string]any{"id": id, "user": owner, "ocr_text": "insurance", "duplicate_of": original.Id}).Execute(); err != nil {
+			t.Fatal(err)
+		}
+		if err := idx.Put(id, map[string]any{fulltext.FieldUser: owner, fulltext.FieldOCRText: "insurance"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hits, err := (&agentRetriever{app: app, userID: owner, idx: idx}).search(context.Background(), ai.SearchDocumentsArgs{Query: "insurance"})
+	if err != nil || len(hits) != 2 || !slices.Contains(hitIDs(hits), longer.Id) {
+		t.Fatalf("hits = %v, %v, want the original and the longer document", hitIDs(hits), err)
+	}
+}
+
+// Filters without a query reach every document they match, whatever its words,
+// and a date range says what it could not place.
+func TestFiltersAloneSelectDocuments(t *testing.T) {
+	app := bootQueueApp(t)
+	owner := makeQueueUser(t, app, "owner@example.com")
+	stranger := makeQueueUser(t, app, "stranger@example.com")
+	tag := makeQueueTag(t, app, owner, "car")
+	tagged := func(date string) map[string]any {
+		return map[string]any{"tags": []string{tag.Id}, "document_date": date}
+	}
+	march := makeDocument(t, app, owner, "brakes", tagged("2025-03-01"))
+	may := makeDocument(t, app, owner, "Steuerbescheid", tagged("2025-05-01"))
+	older := makeDocument(t, app, owner, "tyres", tagged("2024-05-01"))
+	undated := makeDocument(t, app, owner, "fuel", tagged(""))
+	other := makeDocument(t, app, owner, "rent", map[string]any{"document_date": "2025-04-01"})
+	makeDocument(t, app, stranger, "brakes", map[string]any{"document_date": "2025-04-01"})
+	r := &agentRetriever{app: app, userID: owner, idx: indexWithFilters(t, app, march, may, older, undated, other), helper: &fakeHelper{}}
+	ctx := context.Background()
+
+	in2025 := ai.SearchDocumentsArgs{Tags: []string{"car"}, DateFrom: "2025-01-01", DateTo: "2025-12-31"}
+	for name, tc := range map[string]struct {
+		args  ai.SearchDocumentsArgs
+		scope []string
+		want  []string
+	}{
+		"newest first": {args: in2025, want: []string{may.Id, march.Id}},
+		"undated":      {args: ai.SearchDocumentsArgs{Tags: []string{"car"}, Undated: true}, want: []string{undated.Id}},
+		"in scope":     {args: in2025, scope: []string{march.Id}, want: []string{march.Id}},
+		"scope alone":  {scope: []string{other.Id}, want: []string{other.Id}},
+	} {
+		r.scope = tc.scope
+		hits, err := r.search(ctx, tc.args)
+		if err != nil || !slices.Equal(hitIDs(hits), tc.want) {
+			t.Errorf("%s: search = %v, %v, want %v", name, hitIDs(hits), err, tc.want)
+		}
+		surveyed, err := r.survey(ctx, ai.SurveyArgs{Question: "how much?", Tags: tc.args.Tags, DateFrom: tc.args.DateFrom, DateTo: tc.args.DateTo, Undated: tc.args.Undated}, nil)
+		if err != nil || surveyed.Candidates != len(tc.want) || surveyed.Surveyed != len(tc.want) {
+			t.Errorf("%s: survey = %+v, %v, want %d documents", name, surveyed, err, len(tc.want))
+		}
+	}
+	r.scope = nil
+
+	counted, err := r.count(ctx, ai.CountArgs{Tags: in2025.Tags, DateFrom: in2025.DateFrom, DateTo: in2025.DateTo})
+	if err != nil || counted.Count != 2 || counted.UndatedLeftOut != 1 {
+		t.Errorf("count = %+v, %v, want 2 and 1 undated left out", counted, err)
+	}
+	counted, err = r.count(ctx, ai.CountArgs{Query: "brakes", DateFrom: "2025-01-01"})
+	if err != nil || counted.Count != 1 || counted.UndatedLeftOut != 0 {
+		t.Errorf("count by text = %+v, %v, want 1 and no undated document with the word", counted, err)
+	}
+	if _, err := r.search(ctx, ai.SearchDocumentsArgs{}); err == nil {
+		t.Error("a search with neither query nor filter listed the archive")
+	}
+	if _, err := r.survey(ctx, ai.SurveyArgs{Question: "how much?"}, nil); err == nil {
+		t.Error("a survey with no selection read the archive")
+	}
+
+	list, err := newMCPDocs(app, owner, "").list(ctx, mcpListArgs{Undated: true})
+	if err != nil || list.Total != 1 || list.Documents[0].ID != undated.Id {
+		t.Errorf("undated listing = %+v, %v", list, err)
+	}
+}
+
+func TestEveryToolSuggestsNamesForAnUnknownFilter(t *testing.T) {
+	app := bootQueueApp(t)
+	owner := makeQueueUser(t, app, "owner@example.com")
+	makeCorrespondents(t, app, owner, "Vodafone GmbH")
+	r := &agentRetriever{app: app, userID: owner, helper: &fakeHelper{}}
+	_, err := r.survey(context.Background(), ai.SurveyArgs{Question: "how much?", Correspondent: "Vodaphone"}, nil)
+	if err == nil || !strings.Contains(err.Error(), "Existing correspondents: Vodafone GmbH.") {
+		t.Errorf("survey: %v", err)
+	}
+	counted, err := r.count(context.Background(), ai.CountArgs{Correspondent: "Vodaphone"})
+	if err != nil || counted.Count != 0 || len(counted.Unresolved) != 1 || counted.Hint != "Existing correspondents: Vodafone GmbH." {
+		t.Errorf("count = %+v, %v", counted, err)
+	}
+}
+
 // Every hit carries the passage that matched, the last of a full list too.
 func TestSearchQuotesTheMatchPastTheFirstHits(t *testing.T) {
 	app := bootQueueApp(t)

@@ -162,6 +162,12 @@ func chunkFilter(q retrieval.ChunkQuery) query.Query {
 	if ids := anyTermQuery(FieldChunkDocumentID, q.DocumentIDs); ids != nil {
 		conjuncts = append(conjuncts, ids)
 	}
+	if ids := anyTermQuery(FieldChunkDocumentID, q.ExcludeDocumentIDs); ids != nil {
+		others := bleve.NewBooleanQuery()
+		others.AddMust(bleve.NewMatchAllQuery())
+		others.AddMustNot(ids)
+		conjuncts = append(conjuncts, others)
+	}
 	switch len(conjuncts) {
 	case 0:
 		return nil

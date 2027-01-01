@@ -52,6 +52,7 @@ type mcpListArgs struct {
 	DocumentType  string   `json:"document_type,omitempty" jsonschema:"Document type name filter (substring match)."`
 	Correspondent string   `json:"correspondent,omitempty" jsonschema:"Correspondent name filter (substring match)."`
 	Tags          []string `json:"tags,omitempty" jsonschema:"Exact tag names; documents with any of them match."`
+	Undated       bool     `json:"undated,omitempty" jsonschema:"Only documents that have no date, which a date range leaves out."`
 	Status        string   `json:"status,omitempty" jsonschema:"processing_status filter: pending, processing, completed, failed, cancelled, needs_review, password_required, or unfinished for everything but completed."`
 	Sort          string   `json:"sort,omitempty" jsonschema:"One of date_desc (default), date_asc, added_desc, added_asc."`
 	Limit         int      `json:"limit,omitempty" jsonschema:"Page size, 1-200, default 50."`
@@ -208,6 +209,7 @@ func listMCPDocuments(ctx context.Context, app core.App, retriever *agentRetriev
 		DocumentType:  args.DocumentType,
 		Correspondent: args.Correspondent,
 		Tags:          args.Tags,
+		Undated:       args.Undated,
 	})
 	if err != nil {
 		return mcpListResult{}, err
@@ -230,27 +232,14 @@ func listMCPDocuments(ctx context.Context, app core.App, retriever *agentRetriev
 		tagIDs:           ftQuery.TagIDs,
 		dateFrom:         ftQuery.DateFrom,
 		dateTo:           ftQuery.DateTo,
+		undated:          ftQuery.Undated,
 		statuses:         statuses,
 	}
-	where, params := documentConditions(spec)
-	sql := `FROM documents d`
-	if len(where) > 0 {
-		sql += ` WHERE ` + strings.Join(where, " AND ")
-	}
-	db := app.DB()
-	var total struct {
-		Count int `db:"count"`
-	}
-	if err := db.NewQuery(`SELECT COUNT(*) AS count ` + sql).Bind(params).WithContext(ctx).One(&total); err != nil {
-		return mcpListResult{}, fmt.Errorf("count documents: %w", err)
-	}
-	result.Total = total.Count
-	var ids []string
-	err = db.NewQuery(`SELECT d.id `+sql+` ORDER BY `+order+` LIMIT `+fmt.Sprint(limit)+` OFFSET `+fmt.Sprint(max(args.Offset, 0))).
-		Bind(params).WithContext(ctx).Column(&ids)
+	ids, total, err := documentPage(ctx, app.DB(), spec, order, limit, max(args.Offset, 0))
 	if err != nil {
-		return mcpListResult{}, fmt.Errorf("list documents: %w", err)
+		return mcpListResult{}, err
 	}
+	result.Total = total
 	if len(ids) == 0 {
 		return result, nil
 	}

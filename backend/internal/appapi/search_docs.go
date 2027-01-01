@@ -126,20 +126,19 @@ const maxPreFilterIDs = 1024
 const focusExcerptBytes = 12000
 
 func (r *agentRetriever) search(ctx context.Context, args ai.SearchDocumentsArgs) ([]ai.DocumentHit, error) {
-	query := strings.TrimSpace(args.Query)
-	if query == "" {
-		return nil, fmt.Errorf("query is required")
-	}
-	if r.idx == nil || !r.idx.Ready() {
-		return nil, fmt.Errorf("search index is not ready")
-	}
-
 	ftQuery, unresolved, err := r.resolveFilters(args)
 	if err != nil {
 		return nil, err
 	}
 	if len(unresolved) > 0 {
 		return nil, r.unresolvedError(args, ftQuery, unresolved)
+	}
+	query := ftQuery.Text
+	if query == "" {
+		return r.listHits(ctx, ftQuery)
+	}
+	if r.idx == nil || !r.idx.Ready() {
+		return nil, fmt.Errorf("search index is not ready")
 	}
 
 	cands, err := r.candidates(ctx, ftQuery, query, maxSearchDocuments)
@@ -178,6 +177,20 @@ func (r *agentRetriever) search(ctx context.Context, args ai.SearchDocumentsArgs
 	return hits, nil
 }
 
+func (r *agentRetriever) listHits(ctx context.Context, ftQuery fulltext.Query) ([]ai.DocumentHit, error) {
+	ids, _, err := r.filtered(ctx, ftQuery, maxSearchDocuments)
+	if err != nil {
+		return nil, err
+	}
+	hits := make([]ai.DocumentHit, 0, len(ids))
+	for _, id := range ids {
+		if hit, ok := r.hydrate(id, fulltext.Hit{}, nil, nil, "", 0); ok {
+			hits = append(hits, hit)
+		}
+	}
+	return hits, nil
+}
+
 // unresolved lists the names that matched nothing, which callers treat as
 // "matches no document": a misspelt tag must not widen a search to the archive.
 func (r *agentRetriever) resolveFilters(args ai.SearchDocumentsArgs) (fulltext.Query, []string, error) {
@@ -192,7 +205,11 @@ func (r *agentRetriever) resolveFilters(args ai.SearchDocumentsArgs) (fulltext.Q
 		IDs:      r.scope,
 		DateFrom: strings.TrimSpace(args.DateFrom),
 		DateTo:   strings.TrimSpace(args.DateTo),
+		Undated:  args.Undated,
 		Limit:    fulltext.MaxSearchLimit,
+	}
+	if ftQuery.Undated {
+		ftQuery.DateFrom, ftQuery.DateTo = "", ""
 	}
 	var unresolved []string
 	typeName := strings.TrimSpace(args.DocumentType)
@@ -252,6 +269,13 @@ type candidateSet struct {
 // candidates runs both legs and fuses them. want is how many documents the
 // caller means to keep, not how many chunks the dense leg asks for.
 func (r *agentRetriever) candidates(ctx context.Context, ftQuery fulltext.Query, query string, want int) (candidateSet, error) {
+	copies, err := r.possibleDuplicates(ctx)
+	if err != nil {
+		return candidateSet{}, err
+	}
+	if ftQuery.ExcludeIDs, err = r.redundantCopies(copies, ftQuery); err != nil {
+		return candidateSet{}, err
+	}
 	result, err := r.idx.Search(ftQuery)
 	if err != nil {
 		return candidateSet{}, fmt.Errorf("search documents: %w", err)
@@ -273,12 +297,13 @@ func (r *agentRetriever) candidates(ctx context.Context, ftQuery fulltext.Query,
 	}
 
 	fused := retrieval.RRF(lexical, dense)
-	hidden, err := r.hiddenDuplicates(ctx, retrieval.IDs(fused))
-	if err != nil {
-		return candidateSet{}, err
-	}
+	// What only the dense leg found has not been checked against its original.
+	found := retrieval.IDs(fused)
 	return candidateSet{
-		fused:       slices.DeleteFunc(fused, func(item retrieval.Ranked) bool { return slices.Contains(hidden, item.ID) }),
+		fused: slices.DeleteFunc(fused, func(item retrieval.Ranked) bool {
+			original, isCopy := copies[item.ID]
+			return isCopy && slices.Contains(found, original)
+		}),
 		lexical:     byID,
 		denseChunks: denseChunks,
 		dense:       len(dense),
@@ -303,6 +328,8 @@ func (r *agentRetriever) searchChunks(ctx context.Context, ftQuery fulltext.Quer
 	// list ignoring a tag filter would answer from the excluded documents.
 	var eligible []string
 	postFilter := false
+	excluded := ftQuery.ExcludeIDs
+	ftQuery.ExcludeIDs = nil
 	if fulltext.HasDocumentFilters(ftQuery) {
 		// A scope always goes down whole: a post-filter over the library's top
 		// passages would miss most of a scope of a few thousand documents.
@@ -327,13 +354,14 @@ func (r *agentRetriever) searchChunks(ctx context.Context, ftQuery fulltext.Quer
 		return nil
 	}
 	hits, err := r.chunks.SearchChunks(ctx, retrieval.ChunkQuery{
-		Vector:            vector,
-		Text:              text,
-		UserID:            r.userID,
-		SharedDocumentIDs: r.sharedDocs,
-		SharedOwnerIDs:    r.sharedLibraries,
-		DocumentIDs:       eligible,
-		K:                 k,
+		Vector:             vector,
+		Text:               text,
+		UserID:             r.userID,
+		SharedDocumentIDs:  r.sharedDocs,
+		SharedOwnerIDs:     r.sharedLibraries,
+		DocumentIDs:        eligible,
+		ExcludeDocumentIDs: excluded,
+		K:                  k,
 	})
 	if err != nil {
 		r.logChunkFailure(err)
@@ -805,13 +833,22 @@ func containsTokens(have, want []string) bool {
 // maxListedNames bounds the names a filter that matched nothing answers with.
 const maxListedNames = 150
 
-// unresolvedError names the filters that matched nothing and the caller's own
-// names closest to them. Not those of accounts sharing with the caller, which
-// nameScope also resolves: one shared document would list its owner's every
-// correspondent.
+// unresolvedError names the filters that matched nothing and the names closest
+// to them.
 func (r *agentRetriever) unresolvedError(args ai.SearchDocumentsArgs, ftQuery fulltext.Query, unresolved []string) error {
-	var b strings.Builder
-	fmt.Fprintf(&b, "no such filter value (%s), so nothing was searched; drop the filter or use an existing name.", strings.Join(unresolved, "; "))
+	names, err := r.closestNames(args, ftQuery)
+	if err != nil {
+		return err
+	}
+	return fmt.Errorf("no such filter value (%s), so nothing was searched; drop the filter or use an existing name. %s", strings.Join(unresolved, "; "), names)
+}
+
+// closestNames lists, for each filter of args that ftQuery resolved to nothing,
+// the caller's own names closest to it. Not those of accounts sharing with the
+// caller, which nameScope also resolves: one shared document would list its
+// owner's every correspondent.
+func (r *agentRetriever) closestNames(args ai.SearchDocumentsArgs, ftQuery fulltext.Query) (string, error) {
+	var lists []string
 	for _, f := range []struct {
 		collection, fieldID, label, asked string
 		found                             []string
@@ -825,22 +862,22 @@ func (r *agentRetriever) unresolvedError(args ai.SearchDocumentsArgs, ftQuery fu
 		}
 		names, err := listNames(r.app, f.collection, f.fieldID, r.userID, 0)
 		if err != nil {
-			return err
+			return "", err
 		}
 		sortByLikeness(names, f.asked)
 		switch {
 		case len(names) == 0:
-			fmt.Fprintf(&b, " There are no %s.", f.label)
+			lists = append(lists, fmt.Sprintf("There are no %s.", f.label))
 		case len(names) > maxListedNames:
-			fmt.Fprintf(&b, " The %d closest of %d existing %s: %s.", maxListedNames, len(names), f.label, strings.Join(names[:maxListedNames], " | "))
+			lists = append(lists, fmt.Sprintf("The %d closest of %d existing %s: %s.", maxListedNames, len(names), f.label, strings.Join(names[:maxListedNames], " | ")))
 		default:
-			fmt.Fprintf(&b, " Existing %s: %s.", f.label, strings.Join(names, " | "))
+			lists = append(lists, fmt.Sprintf("Existing %s: %s.", f.label, strings.Join(names, " | ")))
 		}
 	}
 	if len(r.sharedOwners) > 0 {
-		b.WriteString(" Names used only on documents shared with the user are not listed.")
+		lists = append(lists, "Names used only on documents shared with the user are not listed.")
 	}
-	return errors.New(b.String())
+	return strings.Join(lists, " "), nil
 }
 
 // sortByLikeness puts the names sharing most letter pairs with asked first.

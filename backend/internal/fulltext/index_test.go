@@ -1025,6 +1025,40 @@ func TestCountAndMatchingIDsFollowPrefixRung(t *testing.T) {
 	}
 }
 
+func TestMatchesAmongChecksTextAndFilters(t *testing.T) {
+	idx := testIndex(t)
+	dated := ocrDoc("Invoice", "insurance premium")
+	dated[FieldDocumentDate] = time.Date(2025, 3, 1, 0, 0, 0, 0, time.UTC)
+	mustPut(t, idx, "dated", dated)
+	mustPut(t, idx, "undated", ocrDoc("Invoice", "insurance premium"))
+	mustPut(t, idx, "other", ocrDoc("Letter", "a recipe for bread"))
+	mustPut(t, idx, "unasked", ocrDoc("Invoice", "insurance premium claim"))
+	mustPut(t, idx, "plural", ocrDoc("Invoice", "claims"))
+
+	asked := []string{"dated", "undated", "other", "plural"}
+	for name, tc := range map[string]struct {
+		q    Query
+		want []string
+	}{
+		"text":             {Query{Text: "insurance"}, []string{"dated", "undated"}},
+		"text and a date":  {Query{Text: "insurance", DateFrom: "2025-01-01"}, []string{"dated"}},
+		"strict":           {Query{Text: "insurance bread"}, nil},
+		"relaxed":          {Query{Text: "insurance premium bread", Relaxed: true}, []string{"dated", "undated"}},
+		"only by widening": {Query{Text: "claim"}, nil},
+		"widened anyway":   {Query{Text: "claim", ExcludeIDs: []string{"unasked"}}, []string{"plural"}},
+		"another's search": {Query{Text: "insurance", UserID: "nobody"}, nil},
+	} {
+		got, err := idx.MatchesAmong(tc.q, asked)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s: matched %v, want %v", name, got, tc.want)
+		}
+	}
+}
+
 func TestExcludedIDsAreNeitherCountedNorListed(t *testing.T) {
 	idx := testIndex(t)
 	mustPut(t, idx, "original", ocrDoc("Invoice", "insurance premium"))

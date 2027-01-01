@@ -13,8 +13,9 @@ Suchen, Lesevorgänge und Sichtungen erscheinen, während sie stattfinden, sodas
 einem langen Lauf zusehen kann, statt auf einen Ladekreisel zu starren.
 
 Es befindet sich in der Kopfzeile, unter `/rag/research`. Sein Geschwisterwerkzeug,
-die **KI-gestützte Suche** in der Dokumentliste, ist die Variante mit einer
-einzigen Runde: Sie findet Dokumente und zeigt sie als Karten an, und sie ist das
+die **KI-gestützte Suche** in der Dokumentliste, ist die kurze Variante: Sie sucht,
+sieht ein zweites Mal nach, wenn die erste Suche etwas verfehlt hat, und zeigt die
+Dokumente als Karten an, und sie ist das
 bessere Werkzeug, wenn Sie wissen, wonach Sie suchen, und es nur gefunden haben
 möchten.
 
@@ -29,7 +30,7 @@ gespeichert, und jeder hat seine eigene URL.
 
 Ein einziger Tool-Calling-Agent über dem Bleve-Volltextindex bedient zwei Seiten, je eine pro Pfad unter `/rag`, mit derselben Modellzuordnung.
 
-- **KI-gestützte Suche** (`/rag/search`) befindet sich in der Kopfzeile der Dokumentliste – eine Runde `search_documents`, beantwortet aus Titeln, Zusammenfassungen und kurzen OCR-Ausschnitten. Die Ergebnisse werden als Dokumentkarten angezeigt.
+- **KI-gestützte Suche** (`/rag/search`) befindet sich in der Kopfzeile der Dokumentliste – eine Runde `search_documents` und eine zweite nur, wenn die erste etwas verfehlt hat, beantwortet aus Titeln, Zusammenfassungen und kurzen OCR-Ausschnitten. Die Ergebnisse werden als Dokumentkarten angezeigt.
 - **Deep Research** (`/rag/research`) ist der Eintrag in der Kopfzeile – der Agent sucht, liest die gefundenen Dokumente (`read_documents`), sichtet viele auf einmal, wenn die Frage ein ganzes Thema umfasst (`survey_documents`), zählt, wenn nach einer Anzahl gefragt wird (`count_documents`), und schreibt eine Markdown-Antwort, die jedes verwendete Dokument als Quelle angibt, wobei die herangezogenen Dokumente unter der Antwort aufgeführt sind. Der Fortschritt wird über `POST /api/app/search/stream` (Server-Sent Events) übertragen, sodass jede Suche, jeder Lesevorgang, jede Sichtung und jede Zählung erscheint, während sie stattfindet.
 
 Deep Research hat kein Runden- oder Dokumentlimit. Es sucht und liest weiter, bis es antworten kann, bis das Modell keine Fortschritte mehr macht oder bis eine Completion abgelehnt wird, weil die Unterhaltung das Kontextfenster des Modells überschritten hat. Ohne einen Anbieter für Sprachmodelle liefern beide Seiten einen Konfigurationsfehler – siehe [KI-Anbieter und Modelle](/de/ai_providers).
@@ -81,6 +82,13 @@ Eigenschaften eines Dokuments, und der Chunk-Index enthält bewusst keine davon,
 damit das Umbenennen eines Tags nie einen Vektor neu schreibt. Sie werden
 stattdessen gegen den Dokumentindex aufgelöst und als Liste von Dokument-IDs auf
 die Abschnittssuche angewendet.
+
+Filter funktionieren auch ohne Suchtext: „alles vom Versicherer aus 2025“ listet die
+passenden Dokumente auf, die neuesten zuerst, mit der Gesamtzahl, wenn es mehr sind,
+als hineinpassen. Passt ein Name zu keinem Tag, Typ oder Korrespondenten, nennt die
+Antwort die ähnlichsten vorhandenen, sodass sich das Modell korrigieren kann. Ein
+Datumsbereich lässt Dokumente ohne Datum aus; das Ergebnis sagt, wie viele das waren,
+und das Modell kann genau diese anfordern (`undated`).
 
 Was es kostet: eine Embedding-Anfrage pro unterschiedlichem Suchbegriff pro Runde
 (das Ergebnis wird für den Rest dieser Runde wiederverwendet, einschließlich eines
@@ -143,8 +151,9 @@ Runde erneut gesendet werden. Drei Dinge halten eine breite Frage bezahlbar.
   Lesemodell wird jedes Dokument vollständig gezeigt, bis zu 400 KB, und mehrere
   kurze Dokumente teilen sich einen Aufruf.
 - **`survey_documents`.** Für „alles über X“ oder „die Summe von Y über das Jahr“:
-  dieselbe Suche wie bei einer normalen Suche, standardmäßig auf 300 Dokumente
-  begrenzt und höchstens 1000, wobei jedes Dokument vom Hilfsmodell für eine
+  dieselbe Suche wie bei einer normalen Suche, oder alle Dokumente, auf die die
+  Filter passen, wenn diese allein sagen, was gemeint ist, standardmäßig auf 300
+  Dokumente begrenzt und höchstens 1000, wobei jedes Dokument vom Hilfsmodell für eine
   einzige Frage gelesen wird und pro Dokument eine kompakte Zeile zurückkommt.
   Zahlenfelder (`fields: [{name, type: "number"}]`) werden auf dem Server
   summiert, gemittelt und mit Minimum und Maximum versehen, je Währung, und das
@@ -157,13 +166,13 @@ Runde erneut gesendet werden. Drei Dinge halten eine breite Frage bezahlbar.
   Gesamtzahl strikter Treffer, und eine gruppierte Aufschlüsselung bringt die IDs
   des Index zur Datenbank (ab 5000 Treffern als ungefähr gekennzeichnet). Ein
   Filter, der einen nicht existierenden Typ, Korrespondenten oder Tag nennt, zählt
-  null und sagt, welcher Name nicht aufgelöst werden konnte, statt auf alles zu
-  passen.
+  null und sagt, welcher Name nicht aufgelöst werden konnte und welche vorhandenen
+  ihm am nächsten kommen, statt auf alles zu passen.
 
 Suchen, Sichtungen und Zählungen lassen ein als mögliches Duplikat markiertes
-Dokument aus, solange sein Original erreichbar ist, damit eine Rechnung nicht
-doppelt gefunden und gezählt wird. Liegt das Original außerhalb des Umfangs oder
-ist es nicht mit Ihnen geteilt, wird die Kopie wie jedes andere Dokument
+Dokument aus, wenn auch sein Original passt, damit eine Rechnung nicht doppelt
+gefunden und gezählt wird. Passt das Original nicht zur Anfrage oder zu den
+Filtern, liegt es außerhalb des Umfangs oder ist es nicht mit Ihnen geteilt, wird die Kopie wie jedes andere Dokument
 gefunden; über ihre ID lässt sie sich immer lesen und sichten.
 
 Die Denkschleife selbst läuft auf dem **Erweiterten Modell** (`AI_RESEARCH_MODEL`
