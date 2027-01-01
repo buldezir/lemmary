@@ -1,8 +1,10 @@
 package retrieval
 
 import (
+	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"lemmary/backend/internal/strutil"
@@ -16,7 +18,11 @@ const (
 	// Below the floor a passage cannot carry a figure and its label; above the
 	// ceiling one document crowds out the rest.
 	minPassageBudget = 240
+	midPassageBudget = 700
 	maxPassageBudget = 1500
+
+	// From here on a passage may take whatever the ones after it do not need.
+	wholeChunkBudget = 1200
 )
 
 // Page is 0 while no OCR provider preserves page boundaries.
@@ -38,11 +44,16 @@ func SelectPassages(ocrText string, dense, lexical []ChunkHit, budgetBytes int) 
 		return nil
 	}
 
+	narrowed := map[string]string{}
+	for _, hit := range lexical {
+		narrowed[chunkKey(hit)] = strings.TrimSpace(hit.Text)
+	}
+
 	byKey := map[string]ChunkHit{}
 	rank := func(hits []ChunkHit) []Ranked {
 		out := make([]Ranked, 0, len(hits))
 		for _, hit := range hits {
-			key := hit.DocumentID + "\x00" + strconv.Itoa(hit.Ord)
+			key := chunkKey(hit)
 			// First list to mention a chunk owns its text: dense is passed
 			// first with stored chunk text, lexical may carry only a fragment.
 			if _, ok := byKey[key]; !ok {
@@ -77,6 +88,16 @@ func SelectPassages(ocrText string, dense, lexical []ChunkHit, budgetBytes int) 
 	}
 
 	per := max(budgetBytes/len(texts), minPassageBudget)
+	reserved := 0
+	need := func(hit ChunkHit) int {
+		if match := narrowed[chunkKey(hit)]; match != "" {
+			return min(len(match), per)
+		}
+		return min(len(hit.Text), minPassageBudget)
+	}
+	for _, hit := range texts {
+		reserved += need(hit)
+	}
 
 	passages := make([]Passage, 0, len(texts))
 	spent := 0
@@ -86,7 +107,14 @@ func SelectPassages(ocrText string, dense, lexical []ChunkHit, budgetBytes int) 
 			break
 		}
 		limit := min(per, left)
+		reserved -= need(hit)
+		if budgetBytes >= wholeChunkBudget {
+			limit = left - reserved
+		}
 		text := hit.Text
+		if len(text) > limit {
+			text = strutil.FirstNonEmpty(narrowed[chunkKey(hit)], text)
+		}
 		if len(text) > limit {
 			// The ellipsis is part of what is spent.
 			text = strings.TrimSpace(strutil.Truncate(text, limit-len(strutil.Ellipsis))) + strutil.Ellipsis
@@ -103,6 +131,10 @@ func SelectPassages(ocrText string, dense, lexical []ChunkHit, budgetBytes int) 
 		})
 	}
 	return passages
+}
+
+func chunkKey(hit ChunkHit) string {
+	return hit.DocumentID + "\x00" + strconv.Itoa(hit.Ord)
 }
 
 // The chunk's own text when it has one, else the slice its offsets point at.
@@ -134,7 +166,7 @@ func LexicalChunks(documentID, ocrText, query string, max int) []ChunkHit {
 	if max <= 0 || ocrText == "" {
 		return nil
 	}
-	terms := focusTerms(query)
+	terms := locatingTerms(ocrText, query)
 	if len(terms) == 0 {
 		return nil
 	}
@@ -180,7 +212,7 @@ func Narrow(ocrText, query string, hits []ChunkHit) []ChunkHit {
 	if len(hits) == 0 {
 		return nil
 	}
-	terms := focusTerms(query)
+	terms := locatingTerms(ocrText, query)
 	out := make([]ChunkHit, 0, len(hits))
 	for _, hit := range hits {
 		narrowed := hit
@@ -204,13 +236,7 @@ func narrowToMatch(ocrText string, w Window, terms []string) (int, int) {
 		return 0, 0
 	}
 	lower := strings.ToLower(ocrText[w.StartByte:w.EndByte])
-	at, width := -1, 0
-	for _, term := range terms {
-		i := strings.Index(lower, term)
-		if i >= 0 && (at < 0 || i < at) {
-			at, width = i, len(term)
-		}
-	}
+	at, width := densestMatch(lower, terms)
 	if at < 0 {
 		return 0, 0
 	}
@@ -219,10 +245,86 @@ func narrowToMatch(ocrText string, w Window, terms []string) (int, int) {
 	return start, end
 }
 
-// Clamped so neither a long result list nor a single hit makes quotes useless.
-func PassageBudgetPerDoc(capBytes, docs int) int {
-	if docs <= 0 || capBytes <= 0 {
-		return 0
+// Under this length a term is as likely an article or a preposition as a word
+// worth quoting for.
+const minNarrowTermRunes = 4
+
+// locatingTerms is the query's terms that say where to quote from: its longer
+// ones, and the short ones (VAT, BMW) only when the text has none of those.
+func locatingTerms(ocrText, query string) []string {
+	var long, short []string
+	for _, term := range focusTerms(query) {
+		if shortTerm(term) {
+			short = append(short, term)
+		} else {
+			long = append(long, term)
+		}
 	}
-	return min(max(capBytes/docs, minPassageBudget), maxPassageBudget)
+	if len(short) == 0 {
+		return long
+	}
+	lower := strings.ToLower(ocrText)
+	if slices.ContainsFunc(long, func(term string) bool { return strings.Contains(lower, term) }) {
+		return long
+	}
+	return short
+}
+
+func shortTerm(term string) bool {
+	return utf8.RuneCountInString(term) < minNarrowTermRunes &&
+		!strings.ContainsFunc(term, unicode.IsDigit) && !strutil.HasCJK(term)
+}
+
+type termMatch struct{ at, width, term int }
+
+// termMatches lists where the terms occur. A short one counts only at the
+// start of a word: "vat" is in "private" too.
+func termMatches(lower string, terms []string) []termMatch {
+	var matches []termMatch
+	for n, term := range terms {
+		short := shortTerm(term)
+		for from := 0; ; {
+			i := strings.Index(lower[from:], term)
+			if i < 0 {
+				break
+			}
+			at := from + i
+			before, _ := utf8.DecodeLastRuneInString(lower[:at])
+			if !short || (!unicode.IsLetter(before) && !unicode.IsDigit(before)) {
+				matches = append(matches, termMatch{at, len(term), n})
+			}
+			from = at + len(term)
+		}
+	}
+	return matches
+}
+
+// densestMatch is the occurrence with the most other terms around it.
+func densestMatch(lower string, terms []string) (int, int) {
+	matches := termMatches(lower, terms)
+	best, bestAt, bestWidth := 0, -1, 0
+	for _, m := range matches {
+		near := map[int]struct{}{}
+		for _, other := range matches {
+			if other.at >= m.at-snippetContextBytes && other.at <= m.at+snippetContextBytes {
+				near[other.term] = struct{}{}
+			}
+		}
+		if len(near) > best {
+			best, bestAt, bestWidth = len(near), m.at, m.width
+		}
+	}
+	return bestAt, bestWidth
+}
+
+// PassageBudgetAt is how many bytes the hit at rank, from 0, may quote: the
+// first hits enough to answer from, the rest enough to judge whether to read.
+func PassageBudgetAt(rank int) int {
+	switch {
+	case rank < 10:
+		return maxPassageBudget
+	case rank < 25:
+		return midPassageBudget
+	}
+	return minPassageBudget
 }

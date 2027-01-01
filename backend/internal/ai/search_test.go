@@ -2,6 +2,7 @@ package ai
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 	"strconv"
 	"strings"
@@ -173,5 +174,48 @@ func TestFormatLanguagePromptWithDenseRetrievalStopsPerLanguageSearches(t *testi
 	keyword := formatLanguagePrompt("de,uk", "en", false)
 	if !strings.Contains(keyword, "once per language") {
 		t.Fatalf("keyword-only prompt lost the per-language instruction: %q", keyword)
+	}
+}
+
+// Ask AI has one round of tools, so a count it could have run must not come
+// back as an error, and one it could not has to say what would have worked.
+func TestSearchCountsWhateverCaseTheGroupingIsIn(t *testing.T) {
+	t.Parallel()
+	for args, want := range map[string]string{
+		`{"group_by":" Year "}`: `"count":7`,
+		`{"group_by":"colour"}`: "document_type, correspondent",
+	} {
+		h, agent := newResearchAgent(t,
+			scriptedTurn{toolCalls: []scriptedToolCall{{name: "count_documents", args: args}}},
+			scriptedTurn{content: "Seven."},
+		)
+		_, _, err := agent.Search(context.Background(), []ChatMessage{{Role: "user", Content: "how many a year?"}}, nil,
+			func(context.Context, SearchDocumentsArgs) ([]DocumentHit, error) { return nil, nil },
+			SearchOptions{Count: func(_ context.Context, args CountArgs) (CountResult, error) {
+				if args.GroupBy != "year" {
+					t.Errorf("group_by reached the counter as %q", args.GroupBy)
+				}
+				return CountResult{Count: 7, GroupBy: args.GroupBy}, nil
+			}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		content := toolMessageContent(t, h.request(1), "count_documents")
+		if !strings.Contains(content, want) || !json.Valid([]byte(content)) {
+			t.Fatalf("%s answered %s, want JSON with %s", args, content, want)
+		}
+	}
+}
+
+func TestLeakedToolMarkupIsNeverTheReply(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"search_documents", "count_documents", "read_documents"} {
+		leaked := `<tool_calls><invoke name="` + name + `">{"query":"rent"}</invoke></tool_calls>`
+		if reply := finalizeSearchReply(leaked, hitsFor("doc1")); strings.Contains(reply, name) || !strings.Contains(reply, "Doc doc1") {
+			t.Errorf("%s: reply = %q, want the hits listed instead", name, reply)
+		}
+	}
+	if reply := finalizeSearchReply("You have 7 invoices.", nil); reply != "You have 7 invoices." {
+		t.Errorf("a plain answer was replaced: %q", reply)
 	}
 }

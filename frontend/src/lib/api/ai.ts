@@ -182,6 +182,7 @@ export async function searchStream(
       run_id: input.runId,
       web: input.web === true,
       resume: input.resume === true,
+      time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       ...bindingBody(input.binding),
       ...(input.scope ? { scope: input.scope } : {}),
       ...(input.filters ? { filters: input.filters } : {}),

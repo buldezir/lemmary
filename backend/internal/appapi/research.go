@@ -56,6 +56,7 @@ func (r *threadRecorder) record(msg ai.ThreadMessage) {
 		Role:    msg.Role,
 		Content: msg.Content,
 		RunID:   r.turn.runID,
+		Note:    msg.Note,
 		Calls:   msg.Calls,
 		CallID:  msg.CallID,
 		Mode:    r.turn.mode,
@@ -99,7 +100,7 @@ func runResearchTurn(app core.App, turn searchTurn, ctx context.Context, recorde
 	// A run that never answers then leaves a conversation that says what was
 	// asked and how far it got, instead of nothing at all.
 	if !turn.resume {
-		recorder.record(ai.ThreadMessage{Role: chat.RoleUser, Content: turn.content})
+		recorder.record(ai.ThreadMessage{Role: chat.RoleUser, Content: turn.content, Note: turn.note})
 	}
 
 	thread, err := chat.Thread(app, turn.session.Id)
@@ -119,7 +120,6 @@ func runResearchTurn(app core.App, turn searchTurn, ctx context.Context, recorde
 		Count:          turn.tools.count,
 		Web:            turn.tools.web,
 		ContextWindow:  turn.contextWindow,
-		Scope:          len(turn.scope),
 	}, func(event ai.ResearchEvent) {
 		recorder.step(event)
 		emit(event)

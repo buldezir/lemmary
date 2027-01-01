@@ -2,6 +2,7 @@ package appapi
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"sort"
@@ -56,15 +57,19 @@ func (r *agentRetriever) count(ctx context.Context, args ai.CountArgs) (ai.Count
 		dateFrom:         ftQuery.DateFrom,
 		dateTo:           ftQuery.DateTo,
 		groupBy:          groupBy,
+		hideDuplicates:   true,
 	}
 
 	result := ai.CountResult{GroupBy: groupBy}
 	query := strings.TrimSpace(args.Query)
+	if query != "" && (r.idx == nil || !r.idx.Ready()) {
+		return ai.CountResult{}, fmt.Errorf("search index is not ready")
+	}
 	if query == "" {
 		spec.ids = r.scope
 	} else {
-		if r.idx == nil || !r.idx.Ready() {
-			return ai.CountResult{}, fmt.Errorf("search index is not ready")
+		if ftQuery.ExcludeIDs, err = r.hiddenDuplicates(ctx, nil); err != nil {
+			return ai.CountResult{}, err
 		}
 		if groupBy == "" {
 			return r.countTextMatches(ftQuery)
@@ -82,6 +87,7 @@ func (r *agentRetriever) count(ctx context.Context, args ai.CountArgs) (ai.Count
 		// The predicates are already satisfied by every id the index
 		// returned; only the owner check is kept, as the boundary that
 		// holds whatever the index says.
+		spec.hideDuplicates = false
 		spec.documentTypeIDs, spec.correspondentIDs, spec.tagIDs = nil, nil, nil
 		spec.dateFrom, spec.dateTo = "", ""
 	}
@@ -119,6 +125,9 @@ type countSpec struct {
 	groupBy  string
 	// ids, when set, restricts the count to these documents.
 	ids []string
+	// hideDuplicates leaves out what hiddenDuplicateSQL holds for, with ids as
+	// the scope.
+	hideDuplicates bool
 }
 
 type countRow struct {
@@ -229,6 +238,9 @@ func countDocuments(ctx context.Context, db dbx.Builder, spec countSpec) ([]coun
 func documentConditions(spec countSpec) ([]string, dbx.Params) {
 	where := []string{}
 	params := dbx.Params{}
+	if spec.hideDuplicates {
+		where = append(where, "NOT "+hiddenDuplicateSQL(spec.userID, spec.ids, params))
+	}
 	if spec.userID != "" {
 		where = append(where, ReadableDocumentsSQL("d", "user"))
 		params["user"] = spec.userID
@@ -257,6 +269,49 @@ func documentConditions(spec countSpec) ([]string, dbx.Params) {
 		}
 	}
 	return where, params
+}
+
+// hiddenDuplicateSQL holds for a possible duplicate, aliased d, whose original
+// stands for it in the agent's tools: one userID can open and, when scope is
+// set, one inside it. A copy whose original is out of reach is the only one
+// there is to find.
+func hiddenDuplicateSQL(userID string, scope []string, params dbx.Params) string {
+	original := `o.id = d.duplicate_of`
+	if userID != "" {
+		original += ` AND ` + ReadableDocumentsSQL("o", "user")
+		params["user"] = userID
+	}
+	if scope != nil {
+		original += ` AND o.id IN ` + idListSQL("scope", scope, params)
+	}
+	return `(d.duplicate_of != '' AND EXISTS (SELECT 1 FROM documents o WHERE ` + original + `))`
+}
+
+// hiddenDuplicates lists the documents hiddenDuplicateSQL holds for, among ids
+// or, for nil, among all the caller can read.
+func (r *agentRetriever) hiddenDuplicates(ctx context.Context, ids []string) ([]string, error) {
+	db, ok := r.app.(dbProvider)
+	if !ok {
+		return nil, nil
+	}
+	params := dbx.Params{}
+	where := hiddenDuplicateSQL(r.userID, r.scope, params)
+	if ids != nil {
+		where += ` AND d.id IN ` + idListSQL("among", ids, params)
+	}
+	var hidden []string
+	err := db.DB().NewQuery(`SELECT d.id FROM documents d WHERE ` + where).Bind(params).WithContext(ctx).Column(&hidden)
+	if err != nil {
+		return nil, fmt.Errorf("look up possible duplicates: %w", err)
+	}
+	return hidden, nil
+}
+
+// idListSQL binds ids as one parameter, for a list past SQLite's limit on them.
+func idListSQL(name string, ids []string, params dbx.Params) string {
+	encoded, _ := json.Marshal(ids)
+	params[name] = string(encoded)
+	return `(SELECT value FROM json_each({:` + name + `}))`
 }
 
 // optionValueIn holds when the document's value for fieldID is one of the

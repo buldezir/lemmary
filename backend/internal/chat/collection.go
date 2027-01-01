@@ -147,6 +147,10 @@ func ensureMessages(app core.App, sessions *core.Collection) error {
 		// transcript stores those. Assistant prose is still trimmed to
 		// MaxMessageRunes on the way in; the column is sized for tool results.
 		&core.TextField{Name: "content", Max: MaxThreadContentRunes},
+		// What the model was told beside a question: the day, the scope. Kept so
+		// the next turn replays the question as it was sent, and apart from
+		// content because nobody typed it.
+		&core.TextField{Name: "note", Max: MaxNoteRunes},
 		// What an assistant turn asked the tools for, and which of those asks a
 		// tool turn answers. Empty on everything a person typed or was shown.
 		&core.JSONField{Name: "tool_calls", MaxSize: MaxToolCallsJSONBytes},

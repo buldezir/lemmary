@@ -350,6 +350,24 @@ func TestFusedDocumentPageAddsDenseMatchesUnderTheListsFilters(t *testing.T) {
 	if unmeasured := page(fulltext.Query{Text: "invoice"}); unmeasured.Total != 0 {
 		t.Fatalf("a model with no measured floor must fall back to standing out: %#v", unmeasured)
 	}
+
+	// EmbeddingGemma's own scores: the invoices for "invoice", then the nearest
+	// neighbours of "birth certificate" in an archive that holds none.
+	floor = similarityFloor("embeddinggemma-300m")
+	r.chunks = fixedChunks{
+		{DocumentID: "rechnung1", Score: 0.414}, {DocumentID: "rechnung2", Score: 0.401},
+		{DocumentID: "rechnung3", Score: 0.379}, {DocumentID: "rechnung4", Score: 0.352}, {DocumentID: "lease", Score: 0.215},
+	}
+	if broad := page(fulltext.Query{Text: "invoice"}); broad.Total != 4 {
+		t.Fatalf("want the four invoices above the floor: %#v", broad)
+	}
+	r.chunks = fixedChunks{
+		{DocumentID: "vaccination", Score: 0.252}, {DocumentID: "residence", Score: 0.231},
+		{DocumentID: "school", Score: 0.214}, {DocumentID: "lease", Score: 0.17},
+	}
+	if unrelated := page(fulltext.Query{Text: "birth certificate"}); unrelated.Total != 0 {
+		t.Fatalf("nearest neighbours of an unrelated query were listed: %#v", unrelated)
+	}
 	floor = similarityFloor("BAAI/bge-m3")
 
 	r.chunks = neighbours(0.357)

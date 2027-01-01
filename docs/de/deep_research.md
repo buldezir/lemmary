@@ -160,6 +160,12 @@ Runde erneut gesendet werden. Drei Dinge halten eine breite Frage bezahlbar.
   null und sagt, welcher Name nicht aufgelöst werden konnte, statt auf alles zu
   passen.
 
+Suchen, Sichtungen und Zählungen lassen ein als mögliches Duplikat markiertes
+Dokument aus, solange sein Original erreichbar ist, damit eine Rechnung nicht
+doppelt gefunden und gezählt wird. Liegt das Original außerhalb des Umfangs oder
+ist es nicht mit Ihnen geteilt, wird die Kopie wie jedes andere Dokument
+gefunden; über ihre ID lässt sie sich immer lesen und sichten.
+
 Die Denkschleife selbst läuft auf dem **Erweiterten Modell** (`AI_RESEARCH_MODEL`
 oder **Erweitertes Modell** unter Admin), während die umfangreichen
 Lesevorgänge oben bei **Allgemeine KI** bleiben, weil diese Arbeit aus vielen

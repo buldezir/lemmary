@@ -63,6 +63,8 @@ type Query struct {
 	Owner string
 	// IDs, when set, keeps only these documents.
 	IDs []string
+	// ExcludeIDs leaves these documents out.
+	ExcludeIDs []string
 	// Fields narrows the text match to named index fields; empty means every
 	// field. The paperless-ngx layer uses it for title-only/content-only.
 	Fields []string
@@ -512,6 +514,12 @@ func filterConjuncts(q Query) []query.Query {
 	}
 	if len(q.IDs) > 0 {
 		conjuncts = append(conjuncts, bleve.NewDocIDQuery(q.IDs))
+	}
+	if len(q.ExcludeIDs) > 0 {
+		others := bleve.NewBooleanQuery()
+		others.AddMust(bleve.NewMatchAllQuery())
+		others.AddMustNot(bleve.NewDocIDQuery(q.ExcludeIDs))
+		conjuncts = append(conjuncts, others)
 	}
 	return conjuncts
 }

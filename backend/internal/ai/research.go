@@ -117,9 +117,6 @@ type ResearchRequest struct {
 	// nobody knows it. Reported, never enforced: what fits is the provider's
 	// ruling, and it delivers it by refusing the request.
 	ContextWindow int
-	// Scope is how many documents the user limited this turn to, 0 for the
-	// whole library. The tools enforce it; this only tells the model.
-	Scope int
 }
 
 type ResearchResult struct {
@@ -267,7 +264,7 @@ func (a *openAISearchAgent) Research(ctx context.Context, req ResearchRequest, e
 		record:   record,
 		meter:    meter,
 		tools:    researchRunTools(),
-		messages: replayThread(withScopeNote(thread, req.Scope), meter),
+		messages: replayThread(thread, meter),
 	}
 	if err := a.gatherResearch(ctx, run); err != nil {
 		return ResearchResult{}, err
@@ -629,6 +626,8 @@ type toolSearchHit struct {
 	Fields        map[string]any `json:"fields,omitempty"`
 }
 
+const cappedHits = 60
+
 func toolSearchHits(hits []DocumentHit) []toolSearchHit {
 	out := make([]toolSearchHit, 0, len(hits))
 	for _, hit := range hits {
@@ -646,10 +645,11 @@ func toolSearchHits(hits []DocumentHit) []toolSearchHit {
 // provider enforces, and a payload trimmed to a guessed window cost the model
 // documents it could then never ask about.
 func encodeSearchResults(hits []DocumentHit) (string, error) {
-	encoded, err := json.Marshal(map[string]any{
-		"count":     len(hits),
-		"documents": toolSearchHits(hits),
-	})
+	payload := map[string]any{"count": len(hits), "documents": toolSearchHits(hits)}
+	if len(hits) >= cappedHits {
+		payload["note"] = "only the best matches are listed, so count is not how many documents exist; the last ones may be unrelated"
+	}
+	encoded, err := json.Marshal(payload)
 	if err != nil {
 		return "", err
 	}
@@ -937,35 +937,20 @@ func validateCitations[V any](reply string, seenIDs map[string]V) string {
 	})
 }
 
-// withScopeNote tells the model, on the question it is answering, that its
-// tools only reach the documents the user picked; otherwise an empty search
-// reads as an empty archive. On what is sent, never on what is stored, and
-// after the question was taken as the tools' default focus. The system prompt
-// is no place for it: a conversation keeps the prompt it opened with.
-func withScopeNote(thread []ThreadMessage, scope int) []ThreadMessage {
+// TurnNote is what the model is told about a question beside its text: the day
+// it was asked, in the asker's time zone, and the documents it was limited to,
+// without which an empty search reads as an empty archive. It belongs in
+// ThreadMessage.Note, so that a later turn replays the question byte for byte.
+// The system prompt is no place for it: a conversation keeps the prompt it
+// opened with.
+func TurnNote(now time.Time, scope int) string {
+	note := "\n\n[Today is " + now.Format("Monday, 2006-01-02") + ".]"
 	if scope <= 0 {
-		return thread
-	}
-	for i := len(thread) - 1; i >= 0; i-- {
-		if thread[i].Role != "user" {
-			continue
-		}
-		out := slices.Clone(thread)
-		out[i].Content += ScopeNote(scope)
-		return out
-	}
-	return thread
-}
-
-// ScopeNote is what withScopeNote appends, for the one-round search to put on
-// its question the same way; empty when there is no scope.
-func ScopeNote(scope int) string {
-	if scope <= 0 {
-		return ""
+		return note
 	}
 	return fmt.Sprintf("\n\n[Scope: the user limited this question to %d selected documents. "+
 		"Every tool reaches only those, so a search that finds nothing means nothing in the selection, not in the whole archive. "+
-		"Earlier answers may cite documents outside it, which can no longer be read. Say so when it matters to the answer.]", scope)
+		"Earlier answers may cite documents outside it, which can no longer be read. Say so when it matters to the answer.]", scope) + note
 }
 
 const answerLanguageRule = "Write the answer in the language the user's question is written in, not the language of these instructions or of the documents."
@@ -1004,7 +989,7 @@ A read of many documents, or of a lot of text, comes back distilled: for each do
 Documents cited earlier in this conversation can be read by id straight away; you do not have to search for them again.
 For a question about many documents at once -- a topic, everything from one correspondent, a total over a year -- use survey_documents once with the question and the fields you need instead of reading documents one by one. Its rows and totals are evidence you may cite.
 For how-many or distribution questions call count_documents with the filters instead of counting search results: a search result is a capped page, not the archive.
-There is no limit on how many searches or reads you may make. Stop gathering and write the answer once you have enough evidence.
+There is no limit on how many searches or reads you may make. Once you have enough evidence, stop calling tools and reply with the single word READY, nothing else: you are then asked for the answer in a separate message, and anything more you write here is thrown away.
 Not every tool is backed on every question. When a call comes back saying it is not available or not enabled, do not try it again: work with the tools that answer, and say what you could not check.
 Cite real document ids from tool results only. Never invent a document or an id.
 If the archive does not contain the answer, say so plainly and say what is missing.

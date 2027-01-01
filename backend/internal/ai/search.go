@@ -11,6 +11,7 @@ import (
 	"lemmary/backend/internal/logfmt"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/openai/openai-go/v3"
@@ -144,6 +145,8 @@ type SearchOptions struct {
 	// PriorDocuments are the documents earlier turns showed, so a follow-up can
 	// link one again without searching for it.
 	PriorDocuments []DocumentHit
+	// Count backs count_documents; nil leaves the tool out.
+	Count DocumentCounter
 }
 
 // Searcher answers from what a search turns up, in one round with no tools
@@ -217,6 +220,9 @@ func (a *openAISearchAgent) Search(ctx context.Context, messages []ChatMessage, 
 	}
 
 	tools := searchDocumentsTools()
+	if opts.Count != nil {
+		tools = append(tools, countDocumentsTool())
+	}
 	allHits := make([]DocumentHit, 0)
 	seenIDs := map[string]struct{}{}
 
@@ -240,7 +246,7 @@ func (a *openAISearchAgent) Search(ctx context.Context, messages []ChatMessage, 
 		if len(msg.ToolCalls) > 0 {
 			apiMessages = append(apiMessages, assistantTurn(msg))
 			for _, call := range msg.ToolCalls {
-				result := a.executeToolCall(ctx, search, call.ID, call.Function.Name, call.Function.Arguments, &allHits, seenIDs)
+				result := a.executeToolCall(ctx, search, opts.Count, call.ID, call.Function.Name, call.Function.Arguments, &allHits, seenIDs)
 				apiMessages = append(apiMessages, openai.ToolMessage(result.Content, call.ID))
 			}
 			apiMessages = append(apiMessages, openai.UserMessage(searchLinkRule))
@@ -249,7 +255,7 @@ func (a *openAISearchAgent) Search(ctx context.Context, messages []ChatMessage, 
 			apiMessages = append(apiMessages, openai.AssistantMessage(msg.Content))
 			results := make([]toolExecResult, 0)
 			for _, call := range dsmlCalls {
-				result := a.executeToolCall(ctx, search, call.ID, call.Name, call.Arguments, &allHits, seenIDs)
+				result := a.executeToolCall(ctx, search, opts.Count, call.ID, call.Name, call.Arguments, &allHits, seenIDs)
 				results = append(results, result)
 			}
 			apiMessages = append(apiMessages, openai.UserMessage(formatDSMLToolResults(results)+searchLinkRule))
@@ -438,9 +444,20 @@ func finalizeSearchReply(content string, hits []DocumentHit) string {
 	return synthesizeSearchReply(hits)
 }
 
+// declaredToolNames is every tool either agent declares.
+var declaredToolNames = sync.OnceValue(func() []string {
+	var names []string
+	for _, tool := range researchRunTools() {
+		if fn := tool.GetFunction(); fn != nil {
+			names = append(names, fn.Name)
+		}
+	}
+	return names
+})
+
 func replyLooksLikeToolMarkup(s string) bool {
 	lower := strings.ToLower(s)
-	return strings.Contains(lower, "search_documents") &&
+	return slices.ContainsFunc(declaredToolNames(), func(name string) bool { return strings.Contains(lower, name) }) &&
 		(strings.Contains(lower, "invoke") || strings.Contains(lower, "tool_calls") || strings.Contains(lower, "dsml"))
 }
 
@@ -478,10 +495,14 @@ func synthesizeSearchReply(hits []DocumentHit) string {
 func (a *openAISearchAgent) executeToolCall(
 	ctx context.Context,
 	search DocumentSearcher,
+	count DocumentCounter,
 	callID, name, argumentsJSON string,
 	allHits *[]DocumentHit,
 	seenIDs map[string]struct{},
 ) toolExecResult {
+	if name == "count_documents" && count != nil {
+		return countForSearch(ctx, count, callID, name, argumentsJSON)
+	}
 	if name != "search_documents" {
 		return toolExecResult{
 			ID:      callID,
@@ -530,6 +551,26 @@ func (a *openAISearchAgent) executeToolCall(
 	return toolExecResult{ID: callID, Name: name, Content: content}
 }
 
+func countForSearch(ctx context.Context, count DocumentCounter, callID, name, argumentsJSON string) toolExecResult {
+	args, refusal := countArgs(argumentsJSON)
+	result := toolExecResult{ID: callID, Name: name, Content: refusal}
+	if refusal != "" {
+		return result
+	}
+	counted, err := count(ctx, args)
+	if err != nil {
+		result.Content = fmt.Sprintf(`{"error":%q}`, err.Error())
+		return result
+	}
+	encoded, err := json.Marshal(counted)
+	if err != nil {
+		result.Content = `{"error":"failed to encode count"}`
+		return result
+	}
+	result.Content = string(encoded)
+	return result
+}
+
 func buildSearchSystemPrompt(languages, resultLanguage string, availableTags []string, dense bool) string {
 	var b strings.Builder
 	b.WriteString(`You help the user find documents in their personal archive.
@@ -543,6 +584,7 @@ If nothing relevant is found, say so clearly and suggest alternative search term
 Be concise. ` + answerLanguageRule + `
 Never output tool markup, DSML tags, or raw function-call XML in your final answer — only natural language and document links.
 You have one round of tool calls: gather everything you need with search_documents, then answer.
+A search result is a capped page, not the archive. For how-many questions also call count_documents in that same round, filtering by correspondent or tags rather than by a guessed type name.
 Each result carries verbatim passages from the document. When a passage literally contains the answer, give it directly and cite the document.
 A result's fields are the values of custom fields set on the document, such as a note or a number. They count as much as a passage: quote them directly.
 When answering would need more of a document than the passages and fields show, say what you found and suggest Research mode, which reads the documents.

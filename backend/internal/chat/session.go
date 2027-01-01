@@ -103,6 +103,7 @@ const (
 	// over this is not stored at all.
 	MaxToolCallsJSONBytes = 1_000_000
 	MaxToolCallIDRunes    = 200
+	MaxNoteRunes          = 2000
 	// MaxFiltersJSONBytes bounds the document filters a session remembers.
 	MaxFiltersJSONBytes = 16000
 

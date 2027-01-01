@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/pocketbase/pocketbase/core"
@@ -21,6 +23,8 @@ type fakeHelper struct {
 	fail    bool
 	// skip lists document ids the helper leaves out of its answer.
 	skip map[string]bool
+	// skipOnce lists the ones it leaves out only the first time.
+	skipOnce map[string]bool
 	// values are returned per document, for survey totals.
 	values map[string]map[string]string
 }
@@ -41,7 +45,11 @@ func (f *fakeHelper) Distill(_ context.Context, req ai.DistillRequest) (ai.Disti
 	}
 	rows := make([]ai.DistillRow, 0, len(req.Docs))
 	for _, d := range req.Docs {
-		if f.skip[d.ID] {
+		f.mu.Lock()
+		skip := f.skip[d.ID] || f.skipOnce[d.ID]
+		delete(f.skipOnce, d.ID)
+		f.mu.Unlock()
+		if skip {
 			continue
 		}
 		row := ai.DistillRow{
@@ -208,5 +216,63 @@ func TestPackDistillBatchesRespectsTheBudget(t *testing.T) {
 	counted := packDistillBatches(docs, 1000, 3)
 	if len(counted) != 2 || len(counted[0]) != 3 || len(counted[1]) != 1 {
 		t.Fatalf("a batch should stop at maxDocs however short its documents: %+v", counted)
+	}
+}
+
+func distillDocs(n int) []ai.DistillDoc {
+	docs := make([]ai.DistillDoc, n)
+	for i := range docs {
+		docs[i] = ai.DistillDoc{ID: fmt.Sprintf("d%d", i), Text: "text"}
+	}
+	return docs
+}
+
+// A helper that is down costs every call its timeout, so its documents fall
+// back to text after one pass instead of being asked for again.
+func TestDistillDoesNotRetryFailedBatches(t *testing.T) {
+	helper := &fakeHelper{fail: true}
+	r := &agentRetriever{app: distillApp(nil), userID: "me", helper: helper}
+	rows, _ := r.distillAll(context.Background(), "q", nil, distillDocs(300), nil)
+	if len(rows) != 0 || len(helper.batches) != 300/helperBatchDocs {
+		t.Fatalf("%d rows after %d calls, want one call for each of %d batches", len(rows), len(helper.batches), 300/helperBatchDocs)
+	}
+}
+
+// flakyHelper skips every document the first time and is down after that.
+type flakyHelper struct {
+	fakeHelper
+	calls atomic.Int32
+	after int32
+}
+
+func (f *flakyHelper) Distill(ctx context.Context, req ai.DistillRequest) (ai.DistillResult, error) {
+	if f.calls.Add(1) > f.after {
+		return ai.DistillResult{}, errors.New("helper down")
+	}
+	return ai.DistillResult{}, nil
+}
+
+func TestDistillRetriesSkippedDocumentsUntilACallFails(t *testing.T) {
+	helper := &fakeHelper{skipOnce: map[string]bool{"d1": true, "d7": true}}
+	r := &agentRetriever{app: distillApp(nil), userID: "me", helper: helper}
+	var progress []int
+	rows, _ := r.distillAll(context.Background(), "q", nil, distillDocs(10), func(done int) { progress = append(progress, done) })
+	if len(rows) != 10 || len(helper.batches) != 2 || len(helper.batches[1]) != 2 {
+		t.Fatalf("%d rows from calls %v, want the two skipped documents asked for again", len(rows), helper.batches)
+	}
+	if !slices.Equal(progress, []int{8, 10}) {
+		t.Fatalf("progress = %v, want it short of the end until the retry is in", progress)
+	}
+
+	const batches = 20
+	down := &flakyHelper{after: batches}
+	r.helper = down
+	progress = nil
+	r.distillAll(context.Background(), "q", nil, distillDocs(batches*helperBatchDocs), func(done int) { progress = append(progress, done) })
+	if retries := down.calls.Load() - batches; retries < 1 || retries > 2*helperConcurrency {
+		t.Fatalf("%d retries against a helper that is down, want no more than were under way", retries)
+	}
+	if last := progress[len(progress)-1]; last != batches*helperBatchDocs {
+		t.Fatalf("progress ended at %d of %d", last, batches*helperBatchDocs)
 	}
 }

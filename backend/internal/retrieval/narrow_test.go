@@ -50,3 +50,35 @@ func TestNarrowKeepsWhatItCannotLocate(t *testing.T) {
 		t.Fatal("no hits in, no hits out")
 	}
 }
+
+// A short word locates the quote when the query has nothing longer to go by,
+// and never by sitting inside another word.
+func TestShortTermsLocateWhenNothingLongerDoes(t *testing.T) {
+	head := strings.Repeat("A private letter for the innovation team. ", 30)
+	tail := strings.Repeat("Kind regards and thanks. ", 30)
+	for query, sentence := range map[string]string{
+		"VAT":            "VAT charged: 190 EUR. ",
+		"BMW":            "Your BMW: 190 EUR. ",
+		"VAT Umsatz":     "VAT charged: 190 EUR. ",
+		"发票 金额":          "发票金额 190 EUR. ",
+		"invoice of 190": "The invoice is for 190 EUR. ",
+	} {
+		text := head + sentence + tail
+		hits := LexicalChunks("doc1", text, query, 1)
+		if len(hits) != 1 || !strings.Contains(hits[0].Text, "190 EUR") {
+			t.Errorf("%s: LexicalChunks = %#v", query, hits)
+		}
+		chunk := ChunkHit{DocumentID: "doc1", EndByte: len(text), Text: text}
+		if got := Narrow(text, query, []ChunkHit{chunk}); !strings.Contains(got[0].Text, "190 EUR") || len(got[0].Text) >= len(text) {
+			t.Errorf("%s: Narrow = %q", query, got[0].Text)
+		}
+	}
+
+	// With a longer word to go by, an article is not worth a quote.
+	text := strings.Repeat("Der Vertrag und die Anlage. ", 60) + "Die Kaltmiete beträgt 1234 EUR."
+	for _, hit := range LexicalChunks("doc1", text, "die Kaltmiete", 3) {
+		if !strings.Contains(hit.Text, "Kaltmiete") {
+			t.Errorf("quoted for an article: %q", hit.Text)
+		}
+	}
+}

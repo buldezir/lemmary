@@ -1024,3 +1024,19 @@ func TestCountAndMatchingIDsFollowPrefixRung(t *testing.T) {
 		t.Fatalf("ids=%v total=%d, want the Amazon document", ids, total)
 	}
 }
+
+func TestExcludedIDsAreNeitherCountedNorListed(t *testing.T) {
+	idx := testIndex(t)
+	mustPut(t, idx, "original", ocrDoc("Invoice", "insurance premium"))
+	mustPut(t, idx, "copy", ocrDoc("Invoice", "insurance premium"))
+
+	q := Query{Text: "insurance", UserID: "u1", ExcludeIDs: []string{"copy"}}
+	total, err := idx.CountMatching(q)
+	if err != nil || total != 1 {
+		t.Fatalf("count = %d, %v, want the original alone", total, err)
+	}
+	ids, total, _, err := idx.MatchingIDs(q, 10)
+	if err != nil || total != 1 || len(ids) != 1 || ids[0] != "original" {
+		t.Fatalf("ids = %v of %d, %v, want the original alone", ids, total, err)
+	}
+}

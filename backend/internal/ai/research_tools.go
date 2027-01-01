@@ -286,6 +286,20 @@ func decodeSurveyArgs(data string) (SurveyArgs, error) {
 	return args, nil
 }
 
+// countArgs decodes a count_documents call. refusal is the tool's answer to a
+// call that cannot run, and empty for one that can.
+func countArgs(data string) (args CountArgs, refusal string) {
+	args, err := decodeCountArgs(data)
+	if err != nil {
+		return args, `{"error":"invalid tool arguments"}`
+	}
+	args.GroupBy = strings.ToLower(strings.TrimSpace(args.GroupBy))
+	if args.GroupBy != "" && !slices.Contains(ValidGroupBy, args.GroupBy) {
+		return args, fmt.Sprintf(`{"error":%q,"allowed":%q}`, "unknown group_by "+args.GroupBy, strings.Join(ValidGroupBy, ", "))
+	}
+	return args, ""
+}
+
 func decodeCountArgs(data string) (CountArgs, error) {
 	var args CountArgs
 	if err := json.Unmarshal([]byte(data), &args); err == nil {
@@ -457,13 +471,9 @@ func (a *openAISearchAgent) runCountTool(
 	if req.Count == nil {
 		return toolExecResult{ID: callID, Name: name, Content: `{"error":"count_documents is not available"}`}, false
 	}
-	args, err := decodeCountArgs(argumentsJSON)
-	if err != nil {
-		return toolExecResult{ID: callID, Name: name, Content: `{"error":"invalid tool arguments"}`}, false
-	}
-	args.GroupBy = strings.ToLower(strings.TrimSpace(args.GroupBy))
-	if args.GroupBy != "" && !validGroupBy(args.GroupBy) {
-		return toolExecResult{ID: callID, Name: name, Content: fmt.Sprintf(`{"error":"unknown group_by %q","allowed":%q}`, args.GroupBy, strings.Join(ValidGroupBy, ", "))}, false
+	args, refusal := countArgs(argumentsJSON)
+	if refusal != "" {
+		return toolExecResult{ID: callID, Name: name, Content: refusal}, false
 	}
 	if repeat, ok := state.claimCall(name, args); !ok {
 		return toolExecResult{ID: callID, Name: name, Content: repeat}, false
@@ -485,10 +495,6 @@ func (a *openAISearchAgent) runCountTool(
 	// A count is a new fact whenever it is a new call; claimCall has already
 	// refused the repeats.
 	return toolExecResult{ID: callID, Name: name, Content: string(encoded)}, true
-}
-
-func validGroupBy(v string) bool {
-	return slices.Contains(ValidGroupBy, v)
 }
 
 func strutilFirstNonEmpty(values ...string) string {

@@ -143,6 +143,11 @@ affordable.
   correspondent or tag that does not exist counts zero and says which name did
   not resolve, rather than matching everything.
 
+Searches, surveys and counts leave out a document marked as a possible duplicate
+while its original is within reach, so one invoice is not found and counted
+twice. When the original is outside the scope, or not shared with you, the copy
+is found like any other document, and it can always be read or surveyed by id.
+
 The reasoning loop itself runs on the **Advanced model** (`AI_RESEARCH_MODEL`,
 or **Advanced model** in Admin) while the bulk reads above stay on **General
 AI**, because that work is many cheap calls where the loop is a few expensive

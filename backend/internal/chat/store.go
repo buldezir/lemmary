@@ -190,6 +190,7 @@ func Thread(app core.App, sessionID string) ([]ai.ThreadMessage, error) {
 		thread = append(thread, ai.ThreadMessage{
 			Role:    record.GetString("role"),
 			Content: record.GetString("content"),
+			Note:    record.GetString("note"),
 			Calls:   DecodeToolCalls(record),
 			CallID:  record.GetString("tool_call_id"),
 		})
@@ -221,6 +222,7 @@ func AppendThreadMessage(app core.App, userID, sessionID string, msg ThreadEntry
 		if err := saveMessage(txApp, session.Id, next, storedMessage{
 			Role:       msg.Role,
 			Content:    msg.Content,
+			Note:       msg.Note,
 			RunID:      msg.RunID,
 			Calls:      msg.Calls,
 			CallID:     msg.CallID,
@@ -254,6 +256,7 @@ func AppendThreadMessage(app core.App, userID, sessionID string, msg ThreadEntry
 type ThreadEntry struct {
 	Role       string
 	Content    string
+	Note       string
 	RunID      string
 	Calls      []ai.ToolCall
 	CallID     string
@@ -500,6 +503,7 @@ func copyMessages(app core.App, sessionID string, messages []*core.Record) error
 		if err := saveMessage(app, sessionID, i+1, storedMessage{
 			Role:       message.GetString("role"),
 			Content:    message.GetString("content"),
+			Note:       message.GetString("note"),
 			Calls:      DecodeToolCalls(message),
 			CallID:     message.GetString("tool_call_id"),
 			Documents:  DecodeHits(message),
@@ -608,6 +612,7 @@ func nextSeq(app core.App, sessionID string) (int, error) {
 type storedMessage struct {
 	Role    string
 	Content string
+	Note    string
 	RunID   string
 	// Calls and CallID carry a research thread's machinery: what an assistant
 	// turn asked for, and which ask a tool turn answers.
@@ -635,6 +640,7 @@ func saveMessage(app core.App, sessionID string, seq int, msg storedMessage) err
 	record.Set("role", msg.Role)
 	record.Set("run_id", msg.RunID)
 	record.Set("content", fitContent(msg.Role, msg.Content))
+	record.Set("note", msg.Note)
 	if msg.CallID != "" {
 		record.Set("tool_call_id", FitColumn(msg.CallID, MaxToolCallIDRunes))
 	}

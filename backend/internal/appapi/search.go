@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/pocketbase/dbx"
 
@@ -55,6 +56,8 @@ type searchRequest struct {
 	// reopening the chat restores them. Opaque here: only the page reads them.
 	// Absent leaves the session's alone.
 	Filters json.RawMessage `json:"filters"`
+	// TimeZone is the asker's, as an IANA name: it decides what day "today" is.
+	TimeZone string `json:"time_zone"`
 }
 
 // maxScopeDocuments bounds the id list a turn may carry; past it the filters
@@ -96,8 +99,22 @@ type searchTurn struct {
 	// rather than asking something new.
 	resume bool
 	lang   string
-	// scope is the ids the request limited the turn to, nil for none.
-	scope []string
+	// note is what the model is told beside the question; see ai.TurnNote.
+	note string
+}
+
+// askedAt is the time in the asker's time zone, or the server's when the
+// request names none that exists.
+func askedAt(zone string) time.Time {
+	now := time.Now()
+	if zone = strings.TrimSpace(zone); zone == "" {
+		return now
+	}
+	loc, err := time.LoadLocation(zone)
+	if err != nil {
+		return now
+	}
+	return now.In(loc)
 }
 
 func (t searchTurn) research() bool { return t.mode == chat.ModeResearch }
@@ -282,6 +299,7 @@ func prepareSearchTurn(app core.App, rt *config.Runtime, idx *fulltext.Index, e 
 	rememberFilters(app, session, req.Filters)
 
 	metrics.SearchRun(mode)
+	note := ai.TurnNote(askedAt(req.TimeZone), len(req.Scope))
 	return searchTurn{
 		agent:          agent,
 		session:        session,
@@ -290,13 +308,13 @@ func prepareSearchTurn(app core.App, rt *config.Runtime, idx *fulltext.Index, e 
 		runID:          runID,
 		content:        content,
 		mode:           mode,
-		messages:       append(history, ai.ChatMessage{Role: chat.RoleUser, Content: content + ai.ScopeNote(len(req.Scope))}),
+		messages:       append(history, ai.ChatMessage{Role: chat.RoleUser, Content: content + note}),
 		tools:          tools,
 		priorDocuments: priorDocuments,
 		contextWindow:  contextWindowFor(e.Request.Context(), app, rt, snap.Cfg, binding, mode),
 		resume:         req.Resume,
 		lang:           i18n.FromRequest(e.Request),
-		scope:          req.Scope,
+		note:           note,
 	}, false, nil
 }
 
@@ -537,7 +555,7 @@ func handleDeepSearch(app core.App, rt *config.Runtime, idx *fulltext.Index) fun
 			return writeJSON(e, http.StatusOK, response)
 		}
 
-		reply, hits, err := turn.agent.Search(turn.agentContext(ctx), turn.messages, turn.tools.tags, turn.tools.search, ai.SearchOptions{DenseRetrieval: turn.tools.dense, PriorDocuments: turn.priorDocuments})
+		reply, hits, err := turn.agent.Search(turn.agentContext(ctx), turn.messages, turn.tools.tags, turn.tools.search, ai.SearchOptions{DenseRetrieval: turn.tools.dense, PriorDocuments: turn.priorDocuments, Count: turn.tools.count})
 		if err != nil {
 			discardEmptySession(app, turn.opened)
 			return writeRunError(ctx, e, app.Logger(), "deep search", err)
@@ -613,7 +631,7 @@ func handleSearchStream(app core.App, rt *config.Runtime, idx *fulltext.Index) f
 			return streamResearchTurn(app, turn, ctx, stream)
 		}
 
-		reply, hits, err := turn.agent.Search(ctx, turn.messages, turn.tools.tags, turn.tools.search, ai.SearchOptions{DenseRetrieval: turn.tools.dense, PriorDocuments: turn.priorDocuments})
+		reply, hits, err := turn.agent.Search(ctx, turn.messages, turn.tools.tags, turn.tools.search, ai.SearchOptions{DenseRetrieval: turn.tools.dense, PriorDocuments: turn.priorDocuments, Count: turn.tools.count})
 		if err != nil {
 			// The conversation this request opened never got a turn.
 			discardEmptySession(app, turn.opened)
@@ -714,11 +732,14 @@ func listAvailableTagNames(app core.App, userID string) ([]string, error) {
 	return listNames(app, "tags", "", userID, maxAvailableTagNames)
 }
 
-// listNames returns up to limit names in a user-owned taxonomy collection,
-// sorted.
-// listNames lists collection's names, only userID's when set. fieldID narrows
-// an options listing to one field.
-func listNames(app core.App, collection, fieldID, userID string, limit int) ([]string, error) {
+type recordFilter interface {
+	FindRecordsByFilter(collectionModelOrIdentifier any, filter string, sort string, limit int, offset int, params ...dbx.Params) ([]*core.Record, error)
+}
+
+// listNames lists up to limit of collection's names, sorted, only userID's when
+// set; a limit of 0 is all of them. fieldID narrows an options listing to one
+// field.
+func listNames(app recordFilter, collection, fieldID, userID string, limit int) ([]string, error) {
 	var filters []string
 	params := dbx.Params{}
 	if fieldID != "" {

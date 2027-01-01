@@ -1,6 +1,7 @@
 package appapi
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/pocketbase/dbx"
@@ -118,10 +120,6 @@ const denseCandidateFactor = 4
 // disjunction of thousands of terms costs more than the search it guards.
 const maxPreFilterIDs = 1024
 
-// passageCapBytes is the total one search may quote, divided across its hits:
-// enough to answer a simple question, not enough to make the list a read.
-const passageCapBytes = 6000
-
 // focusExcerptBytes is how much of a document a read returns. A
 // passage-selection size, not a guess at a context window: it is what makes
 // "the relevant parts" a handful of passages rather than the document again.
@@ -141,9 +139,7 @@ func (r *agentRetriever) search(ctx context.Context, args ai.SearchDocumentsArgs
 		return nil, err
 	}
 	if len(unresolved) > 0 {
-		// A filter naming something that does not exist matches nothing,
-		// rather than everything.
-		return []ai.DocumentHit{}, nil
+		return nil, r.unresolvedError(args, ftQuery, unresolved)
 	}
 
 	cands, err := r.candidates(ctx, ftQuery, query, maxSearchDocuments)
@@ -159,13 +155,12 @@ func (r *agentRetriever) search(ctx context.Context, args ai.SearchDocumentsArgs
 	// the passage that matched rather than the top of the document.
 	lexicalChunks := r.chunkTextHits(ctx, query, retrieval.IDs(cands.fused), 2*maxSearchDocuments)
 
-	budget := retrieval.PassageBudgetPerDoc(passageCapBytes, want)
 	hits := make([]ai.DocumentHit, 0, want)
 	for _, item := range cands.fused {
 		if len(hits) == maxSearchDocuments {
 			break
 		}
-		hit, ok := r.hydrate(item.ID, cands.lexical[item.ID], cands.denseChunks[item.ID], lexicalChunks[item.ID], query, budget)
+		hit, ok := r.hydrate(item.ID, cands.lexical[item.ID], cands.denseChunks[item.ID], lexicalChunks[item.ID], query, retrieval.PassageBudgetAt(len(hits)))
 		if !ok {
 			continue
 		}
@@ -277,8 +272,13 @@ func (r *agentRetriever) candidates(ctx context.Context, ftQuery fulltext.Query,
 		dense, denseChunks = retrieval.GroupChunks(chunkHits, retrieval.MaxPassagesPerDocument)
 	}
 
+	fused := retrieval.RRF(lexical, dense)
+	hidden, err := r.hiddenDuplicates(ctx, retrieval.IDs(fused))
+	if err != nil {
+		return candidateSet{}, err
+	}
 	return candidateSet{
-		fused:       retrieval.RRF(lexical, dense),
+		fused:       slices.DeleteFunc(fused, func(item retrieval.Ranked) bool { return slices.Contains(hidden, item.ID) }),
 		lexical:     byID,
 		denseChunks: denseChunks,
 		dense:       len(dense),
@@ -756,30 +756,115 @@ func excerptDocument(documentID, full, focus string, rank focusRanker, budget in
 	return retrieval.Excerpt(full, windows, ranked, budget)
 }
 
-// findOptionIDs is the options of fieldID whose name contains name.
+// findOptionIDs is the options of fieldID whose name contains name or, when
+// none does, every word of it: "Telekom Bonn" finds "Telekom Deutschland, Bonn".
 func findOptionIDs(app retrieverApp, fieldID, name string, userIDs []string) ([]string, error) {
-	name = strings.TrimSpace(name)
+	name = strings.ToLower(strings.TrimSpace(name))
 	if name == "" {
 		return nil, nil
 	}
-	params := dbx.Params{"name": name, "field": fieldID}
-	filter := scopeToUsers("field = {:field} && name ~ {:name}", params, userIDs)
-	records, err := app.FindRecordsByFilter(
-		models.CustomFieldOptionsCollection,
-		filter,
-		"name",
-		20,
-		0,
-		params,
-	)
+	params := dbx.Params{"field": fieldID}
+	records, err := app.FindRecordsByFilter(models.CustomFieldOptionsCollection, scopeToUsers("field = {:field}", params, userIDs), "name", 0, 0, params)
 	if err != nil {
 		return nil, fmt.Errorf("lookup %s options: %w", fieldID, err)
 	}
-	ids := make([]string, 0, len(records))
+	words := nameTokens(name)
+	var literal, byWords []string
 	for _, record := range records {
-		ids = append(ids, record.Id)
+		option := strings.ToLower(record.GetString("name"))
+		if strings.Contains(option, name) {
+			literal = append(literal, record.Id)
+		} else if containsTokens(nameTokens(option), words) {
+			byWords = append(byWords, record.Id)
+		}
 	}
-	return ids, nil
+	if len(literal) > 0 {
+		return literal, nil
+	}
+	return byWords, nil
+}
+
+func nameTokens(s string) []string {
+	return strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+}
+
+// minPartialTokenRunes is the shortest word that may match inside a longer one:
+// the "e" and "on" of "E.ON" are inside almost every name.
+const minPartialTokenRunes = 4
+
+func containsTokens(have, want []string) bool {
+	for _, w := range want {
+		whole := utf8.RuneCountInString(w) < minPartialTokenRunes && !strutil.HasCJK(w)
+		if !slices.ContainsFunc(have, func(h string) bool { return h == w || (!whole && strings.Contains(h, w)) }) {
+			return false
+		}
+	}
+	return len(want) > 0
+}
+
+// maxListedNames bounds the names a filter that matched nothing answers with.
+const maxListedNames = 150
+
+// unresolvedError names the filters that matched nothing and the caller's own
+// names closest to them. Not those of accounts sharing with the caller, which
+// nameScope also resolves: one shared document would list its owner's every
+// correspondent.
+func (r *agentRetriever) unresolvedError(args ai.SearchDocumentsArgs, ftQuery fulltext.Query, unresolved []string) error {
+	var b strings.Builder
+	fmt.Fprintf(&b, "no such filter value (%s), so nothing was searched; drop the filter or use an existing name.", strings.Join(unresolved, "; "))
+	for _, f := range []struct {
+		collection, fieldID, label, asked string
+		found                             []string
+	}{
+		{models.CustomFieldOptionsCollection, models.DocumentTypeFieldID, "document types", args.DocumentType, ftQuery.DocumentTypeIDs},
+		{models.CustomFieldOptionsCollection, models.CorrespondentFieldID, "correspondents", args.Correspondent, ftQuery.CorrespondentIDs},
+		{"tags", "", "tags", strings.Join(args.Tags, " "), ftQuery.TagIDs},
+	} {
+		if strings.TrimSpace(f.asked) == "" || len(f.found) > 0 {
+			continue
+		}
+		names, err := listNames(r.app, f.collection, f.fieldID, r.userID, 0)
+		if err != nil {
+			return err
+		}
+		sortByLikeness(names, f.asked)
+		switch {
+		case len(names) == 0:
+			fmt.Fprintf(&b, " There are no %s.", f.label)
+		case len(names) > maxListedNames:
+			fmt.Fprintf(&b, " The %d closest of %d existing %s: %s.", maxListedNames, len(names), f.label, strings.Join(names[:maxListedNames], " | "))
+		default:
+			fmt.Fprintf(&b, " Existing %s: %s.", f.label, strings.Join(names, " | "))
+		}
+	}
+	if len(r.sharedOwners) > 0 {
+		b.WriteString(" Names used only on documents shared with the user are not listed.")
+	}
+	return errors.New(b.String())
+}
+
+// sortByLikeness puts the names sharing most letter pairs with asked first.
+func sortByLikeness(names []string, asked string) {
+	pairs := func(s string) map[string]bool {
+		runes := []rune(strings.Join(nameTokens(s), " "))
+		set := make(map[string]bool, len(runes))
+		for i := 1; i < len(runes); i++ {
+			set[string(runes[i-1:i+1])] = true
+		}
+		return set
+	}
+	want := pairs(asked)
+	likeness := make(map[string]float64, len(names))
+	for _, name := range names {
+		have, shared := pairs(name), 0
+		for pair := range have {
+			if want[pair] {
+				shared++
+			}
+		}
+		likeness[name] = 2 * float64(shared) / float64(max(len(have)+len(want), 1))
+	}
+	slices.SortStableFunc(names, func(a, b string) int { return cmp.Compare(likeness[b], likeness[a]) })
 }
 
 // findTagIDsByNames scopes to userIDs; empty means unscoped, for superusers.
